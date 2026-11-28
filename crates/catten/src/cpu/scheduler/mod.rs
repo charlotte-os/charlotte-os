@@ -3,7 +3,7 @@ use core::hint::unreachable_unchecked;
 
 use hashbrown::HashSet;
 
-use crate::cpu::scheduler::system_scheduler::SYSTEM_SCHEDULER;
+use crate::cpu::isa::lp::ops::get_local_data;
 use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, Thread, ThreadId};
 use crate::klib::observer::{Observable as _, Observer};
 use crate::klib::time::duration::ExtDuration;
@@ -20,9 +20,7 @@ pub mod threads;
 pub fn spawn_thread(asid: AddressSpaceId, entry_point: extern "C" fn()) -> ThreadId {
     let thread = Thread::new(asid, entry_point);
     let tid = THREAD_DIRECTORY.write().insert(thread);
-    SYSTEM_SCHEDULER
-        .read()
-        .submit_ready_thread(tid as ThreadId)
+    system_scheduler::submit_ready_thread(tid as ThreadId)
         .expect("Error submitting ready thread to system scheduler");
     tid
 }
@@ -35,7 +33,7 @@ pub fn spawn_thread_on_lp(
 ) -> ThreadId {
     let thread = Thread::new_pinned(asid, entry_point, HashSet::from([lp_id]));
     let tid = THREAD_DIRECTORY.write().insert(thread);
-    SYSTEM_SCHEDULER.read().submit_ready_thread(tid).expect("Error submitting pinned thread");
+    system_scheduler::submit_ready_thread(tid).expect("Error submitting pinned thread");
     tid
 }
 
@@ -49,7 +47,7 @@ pub fn spawn_thread_on_lp(
 /// of the ISR at which point all ISRs with the sole exception of double fault and other ISA
 /// specific analogues call `cond_yield_lp` to carry out pending context switches.
 pub fn yield_lp() {
-    SYSTEM_SCHEDULER.read().get_lp_scheduler().lock().set_ctx_switch_pending();
+    get_local_data().local_sched.lock().set_ctx_switch_pending();
     crate::cpu::isa::lp::ops::cond_yield_lp();
 }
 
@@ -62,15 +60,12 @@ pub fn yield_lp() {
 /// program's runtime library, however upcalls are still solely the purview of the kernel and we
 /// should at least attempt delivery prior to abort.
 pub fn abort() -> ! {
-    let sys_sched_lk = SYSTEM_SCHEDULER.read();
     // `abort_thread` locks this LP's scheduler again, so the guard must be gone by then.
-    let tid = sys_sched_lk.get_lp_scheduler().lock().get_tid();
+    let tid = system_scheduler::get_thread_id();
     if let Some(tid) = tid {
         logln!("Thread {} is aborting execution.", tid);
-        sys_sched_lk.abort_thread(tid).expect("Error aborting thread");
+        system_scheduler::abort_thread(tid).expect("Error aborting thread");
     }
-    // This function never returns, so nothing would drop the guard otherwise.
-    drop(sys_sched_lk);
     yield_lp();
     unsafe { unreachable_unchecked() }
 }

@@ -1,10 +1,32 @@
-//! # Low-level operations for x86_64 Logical Processors
+use crate::cpu::scheduler::system_scheduler;
+use crate::log::logln;
 mod pcie;
 pub use pcie::*;
 
 use crate::cpu::isa::constants::msrs::TSC_AUX;
 use crate::cpu::isa::interface::interrupts::LocalIntCtlrIfce;
 use crate::cpu::isa::interrupts::lapic::Lapic;
+use crate::cpu::multiprocessor::local::LpLocalData;
+
+pub unsafe fn set_local_data(addr: &LpLocalData) {
+    unsafe {
+        core::arch::asm! {
+            "wrgsbase {}",
+            in(reg) addr
+        }
+    }
+}
+
+pub fn get_local_data() -> &'static LpLocalData {
+    let ptr: *const LpLocalData;
+    unsafe {
+        core::arch::asm! {
+            "rdgsbase {}",
+            out(reg) ptr
+        }
+    }
+    unsafe { ptr.as_ref() }.unwrap()
+}
 
 pub fn init_lp_state() {
     unsafe {
@@ -12,12 +34,7 @@ pub fn init_lp_state() {
             "mov rax, cr4",
             "or rax, 1<<16", // Set the bit to enable FSGSBASE instructions
             "mov cr4, rax",
-            "rdmsr", // Read the kernel assigned processor ID from the TSC_AUX register into edx:eax (since it's actually only 32 bits later we read only eax)
-            "wrfsbase eax",
-            "wrgsbase eax",
-            in("ecx") TSC_AUX,
             out("rax") _,
-            lateout("edx") _,
         }
     }
 }
@@ -100,7 +117,6 @@ pub fn get_lp_id() -> LpId {
     unsafe { msrs::read(TSC_AUX) as LpId }
 }
 
-use crate::cpu::scheduler::system_scheduler::SYSTEM_SCHEDULER;
 use crate::cpu::scheduler::threads::THREAD_DIRECTORY;
 use crate::memory::VirtualAddress;
 
@@ -154,8 +170,7 @@ pub extern "C" fn cond_yield_lp() {
 }
 
 fn get_ctx_switch_params(idle: &mut bool) -> Option<(*mut VirtualAddress, *const VirtualAddress)> {
-    let sched = SYSTEM_SCHEDULER.read();
-    let mut local = sched.get_lp_scheduler().lock();
+    let mut local = get_local_data().local_sched.lock();
     if !local.is_ctx_switch_pending() {
         None
     } else {
@@ -263,7 +278,7 @@ pub unsafe extern "C" fn kernel_thread_trampoline() -> ! {
 #[unsafe(no_mangle)]
 pub extern "C" fn finish_kernel_thread() -> ! {
     let tid = crate::cpu::scheduler::system_scheduler::get_thread_id().unwrap();
-    let _registration = SYSTEM_SCHEDULER.write().prepare_to_block(tid).unwrap();
+    let _registration = system_scheduler::prepare_to_block(tid).unwrap();
     crate::cpu::scheduler::yield_lp();
     unreachable!("A completed kernel thread was resumed")
 }

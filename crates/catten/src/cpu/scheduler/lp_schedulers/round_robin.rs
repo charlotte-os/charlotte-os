@@ -5,13 +5,14 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use hashbrown::HashMap;
 
 use crate::cpu::isa::lp::LpId;
+use crate::cpu::isa::lp::ops::get_local_data;
 use crate::cpu::isa::memory::paging::HwAsid;
 use crate::cpu::scheduler::lp_schedulers::{Error, LpScheduler};
 use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, ThreadCount, ThreadId, ThreadState};
 use crate::klib::observer::{Observable, Observer};
 use crate::klib::time::duration::ExtDuration;
 use crate::memory::AddressSpaceId;
-use crate::timers::{TIMER_QUEUES, TimerEvent};
+use crate::timers::TimerEvent;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ThreadHandle(ThreadId);
@@ -57,11 +58,11 @@ impl RoundRobin {
     }
 
     fn set_next_timer_event(&self) {
-        let mut timer_event = TimerEvent::from(self.quantum);
+        let timer_event = TimerEvent::from(self.quantum);
         timer_event.register_observer(
             Arc::downgrade(&self.timer_event_observer) as alloc::sync::Weak<dyn Observer>
         );
-        TIMER_QUEUES.try_get_mut().unwrap().add_event(timer_event);
+        get_local_data().timer_queue.lock().add_event(timer_event);
     }
 }
 

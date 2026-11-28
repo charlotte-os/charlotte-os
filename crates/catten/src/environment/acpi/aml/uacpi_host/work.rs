@@ -10,6 +10,7 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use uacpi_wrapper::*;
 
 use super::c_alloc::{allocate_object, free_object};
+use crate::cpu::isa::lp::ops::get_local_data;
 // use crate::cpu::multiprocessor::interrupt_tracking::get_interrupt_depth;
 use crate::cpu::multiprocessor::spin::mutex::Mutex;
 use crate::cpu::scheduler::sync::semaphore::Semaphore;
@@ -169,7 +170,7 @@ pub unsafe extern "C" fn uacpi_kernel_schedule_work(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn uacpi_kernel_wait_for_work_completion() -> uacpi_status {
-    if get_interrupt_depth() != 0 {
+    if get_local_data().interrupt_depth.load(Ordering::Acquire) != 0 {
         return UACPI_STATUS_INVALID_ARGUMENT;
     }
     super::interrupts::wait_for_interrupts();

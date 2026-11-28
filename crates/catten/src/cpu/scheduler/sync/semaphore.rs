@@ -5,14 +5,14 @@ use alloc::sync::{Arc, Weak};
 use core::sync::atomic::{AtomicU8, Ordering};
 
 use crate::cpu::isa::interface::timers::LpTimerIfce;
-use crate::cpu::isa::lp::ops::get_int_state;
+use crate::cpu::isa::lp::ops::{get_int_state, get_local_data};
 use crate::cpu::isa::timers::LpTimer;
 use crate::cpu::multiprocessor::spin::mutex::Mutex;
-use crate::cpu::scheduler::system_scheduler::{SYSTEM_SCHEDULER, get_thread_id};
+use crate::cpu::scheduler::system_scheduler::{self, get_thread_id};
 use crate::cpu::scheduler::threads::waker::Waker;
 use crate::cpu::scheduler::yield_lp;
 use crate::klib::observer::{Observable, Observer};
-use crate::timers::{TIMER_QUEUES, TimerEvent, Timestamp};
+use crate::timers::{TimerEvent, Timestamp};
 
 const PENDING: u8 = 0;
 const SIGNALED: u8 = 1;
@@ -94,9 +94,7 @@ impl Semaphore {
                     .upgrade()
                     .is_some_and(|waiter| waiter.result.load(Ordering::Acquire) == PENDING)
             });
-            let waker = SYSTEM_SCHEDULER
-                .write()
-                .prepare_to_block(thread.unwrap())
+            let waker = system_scheduler::prepare_to_block(thread.unwrap())
                 .expect("Cannot block this execution context");
             let waiter = Arc::new(Waiter {
                 result: AtomicU8::new(PENDING),
@@ -106,7 +104,8 @@ impl Semaphore {
             if let Some(deadline) = deadline {
                 let event = TimerEvent::from(deadline);
                 event.register_observer(Arc::downgrade(&waiter) as Weak<dyn Observer>);
-                TIMER_QUEUES.get_mut().add_event(event);
+
+                get_local_data().timer_queue.lock().add_event(event);
             }
             waiter
         };

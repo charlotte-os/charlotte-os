@@ -10,10 +10,11 @@ pub use physical::{MemoryInterface, PhysicalAddress, PhysicalFrameAllocator};
 pub use spin::LazyLock;
 
 pub use crate::cpu::isa::interface::memory::AddressSpaceInterface;
+use crate::cpu::isa::lp::ops::get_local_data;
 pub use crate::cpu::isa::memory::paging::AddressSpace;
 pub use crate::cpu::multiprocessor::spin::mutex::Mutex;
 pub use crate::cpu::multiprocessor::spin::rwlock::RwLock;
-use crate::cpu::scheduler::system_scheduler::SYSTEM_SCHEDULER;
+use crate::cpu::scheduler::system_scheduler;
 use crate::cpu::scheduler::threads::THREAD_DIRECTORY;
 use crate::environment::boot_protocol::limine::{HHDM_REQUEST, MEMORY_MAP_REQUEST};
 pub use crate::klib::collections::id_table::IdTable;
@@ -54,7 +55,7 @@ pub static PHYSICAL_FRAME_ALLOCATOR: LazyLock<Mutex<PhysicalFrameAllocator>> =
     });
 
 pub fn get_current_asid() -> AddressSpaceId {
-    if let Some(tid) = SYSTEM_SCHEDULER.read().get_lp_scheduler().lock().get_tid() {
+    if let Some(tid) = system_scheduler::get_thread_id() {
         THREAD_DIRECTORY.read().get(tid).unwrap().asid
     } else {
         KERNEL_ASID

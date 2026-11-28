@@ -2,7 +2,7 @@ use core::sync::atomic::{AtomicI64, Ordering};
 
 use lock_api::RawRwLock;
 
-use crate::cpu::multiprocessor::interrupt_tracking::INT_STATE;
+use crate::cpu::isa::lp::ops::get_local_data;
 
 pub type RwLock<T> = lock_api::RwLock<RwLockCore, T>;
 pub type RwLockReadGuard<'a, T> = lock_api::RwLockReadGuard<'a, RwLockCore, T>;
@@ -38,7 +38,7 @@ unsafe impl RawRwLock for RwLockCore {
     const INIT: Self = Self::new();
 
     fn lock_shared(&self) {
-        INT_STATE.save_int();
+        get_local_data().interrupt_state.save_int();
         loop {
             let state = self.state.load(Ordering::Acquire);
             if state >= 0 {
@@ -58,7 +58,7 @@ unsafe impl RawRwLock for RwLockCore {
     }
 
     fn try_lock_shared(&self) -> bool {
-        INT_STATE.save_int();
+        get_local_data().interrupt_state.save_int();
         let state = self.state.load(Ordering::Acquire);
         if state >= 0 {
             // Try to acquire the lock for reading by incrementing the reader count.
@@ -69,11 +69,11 @@ unsafe impl RawRwLock for RwLockCore {
             {
                 true
             } else {
-                INT_STATE.restore_int();
+                get_local_data().interrupt_state.restore_int();
                 false
             }
         } else {
-            INT_STATE.restore_int();
+            get_local_data().interrupt_state.restore_int();
             false // The lock is held by a writer, so we cannot acquire it for reading.
         }
     }
@@ -81,28 +81,28 @@ unsafe impl RawRwLock for RwLockCore {
     unsafe fn unlock_shared(&self) {
         // Decrement the reader count to release the lock for reading.
         self.state.fetch_sub(1, Ordering::Release);
-        INT_STATE.restore_int();
+        get_local_data().interrupt_state.restore_int();
     }
 
     fn try_lock_exclusive(&self) -> bool {
-        INT_STATE.save_int();
+        get_local_data().interrupt_state.save_int();
         let state = self.state.load(Ordering::Acquire);
         if state == 0 {
             // Try to acquire the lock for writing by setting it to -1.
             if self.state.compare_exchange(0, -1, Ordering::AcqRel, Ordering::Acquire).is_ok() {
                 true
             } else {
-                INT_STATE.restore_int();
+                get_local_data().interrupt_state.restore_int();
                 false
             }
         } else {
-            INT_STATE.restore_int();
+            get_local_data().interrupt_state.restore_int();
             false // The lock is held by readers or a writer, so we cannot acquire it for writing.
         }
     }
 
     fn lock_exclusive(&self) {
-        INT_STATE.save_int();
+        get_local_data().interrupt_state.save_int();
         loop {
             let state = self.state.load(Ordering::Acquire);
             if state == 0 {
@@ -120,6 +120,6 @@ unsafe impl RawRwLock for RwLockCore {
     unsafe fn unlock_exclusive(&self) {
         // Set the state back to 0 to release the lock for writing.
         self.state.store(0, Ordering::Release);
-        INT_STATE.restore_int();
+        get_local_data().interrupt_state.restore_int();
     }
 }

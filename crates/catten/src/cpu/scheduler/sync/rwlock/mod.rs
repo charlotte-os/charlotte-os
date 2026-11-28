@@ -5,7 +5,7 @@ use core::sync::atomic::{AtomicI64, Ordering};
 use concurrent_queue::ConcurrentQueue;
 use lock_api::RawRwLock;
 
-use crate::cpu::scheduler::system_scheduler::{SYSTEM_SCHEDULER, get_thread_id};
+use crate::cpu::scheduler::system_scheduler::{self, get_thread_id};
 use crate::klib::observer::{Observable, Observer};
 
 pub type RwLock<T> = lock_api::RwLock<RwLockCore, T>;
@@ -75,7 +75,7 @@ unsafe impl RawRwLock for RwLockCore {
 
     fn lock_exclusive(&self) {
         while self.raw_lock.compare_exchange(0, -1, Ordering::AcqRel, Ordering::Acquire).is_err() {
-            SYSTEM_SCHEDULER.write().block_thread(
+            system_scheduler::block_thread(
                 get_thread_id()
                     .expect("Attempted to lock a blocking lock from outside thread context!"),
                 &self.waitlist_exclusive,
@@ -111,7 +111,7 @@ unsafe impl RawRwLock for RwLockCore {
             })
             .is_err()
         {
-            SYSTEM_SCHEDULER.write().block_thread(
+            system_scheduler::block_thread(
                 get_thread_id()
                     .expect("Attempted to lock a blocking lock from outside thread context!"),
                 &self.waitlist_shared,

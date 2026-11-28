@@ -2,7 +2,6 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::cpu::isa::lp::LpId;
-use crate::cpu::scheduler::system_scheduler::SYSTEM_SCHEDULER;
 use crate::cpu::scheduler::threads::ThreadId;
 
 /// One registration, rather than just a thread ID. Late timer notifications must
@@ -27,7 +26,7 @@ impl Waker {
 impl crate::klib::observer::Observer for Waker {
     fn notify(self: Arc<Self>) {
         if !self.notified.swap(true, Ordering::AcqRel) {
-            SYSTEM_SCHEDULER.write().wake_thread(&self);
+            crate::cpu::scheduler::system_scheduler::wake_thread(&self);
         }
     }
 }

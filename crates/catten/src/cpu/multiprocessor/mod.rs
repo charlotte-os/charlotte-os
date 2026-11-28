@@ -2,7 +2,7 @@
 pub mod cpu_topology;
 mod int_state;
 pub mod ipi;
-pub mod per_lp;
+pub mod local;
 pub mod spin;
 pub mod startup;
 

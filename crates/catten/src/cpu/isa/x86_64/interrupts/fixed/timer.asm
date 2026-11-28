@@ -31,17 +31,27 @@
 
 .global isr_lapic_timer
 isr_lapic_timer:
+    cli
+    push rax
+    mov rax, INTERRUPT_DEPTH_OFFSET
+    inc word ptr gs:[rax]
+    pop rax
+    sti
     m_push_caller_saved
     push rbp
     mov rbp, rsp
     and rsp, ~0xf
     cld
-    call increment_interrupt_depth
     call signal_eoi
     call process_events
-    call decrement_interrupt_depth
     call cond_yield_lp
     mov rsp, rbp
     pop rbp
     m_pop_caller_saved
+    cli
+    push rax
+    mov rax, INTERRUPT_DEPTH_OFFSET
+    dec word ptr gs:[rax]
+    pop rax
+    sti
     iretq

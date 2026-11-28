@@ -1,4 +1,4 @@
-use crate::timers::TIMER_QUEUES;
+use crate::cpu::isa::lp::ops::get_local_data;
 
 unsafe extern "custom" {
     pub unsafe fn isr_lapic_timer();
@@ -7,7 +7,5 @@ core::arch::global_asm!(include_str!("timer.asm"));
 
 #[unsafe(no_mangle)]
 pub extern "C" fn process_events() {
-    if let Ok(mut timer_queue) = TIMER_QUEUES.try_get_mut() {
-        timer_queue.process_events();
-    }
+    get_local_data().timer_queue.lock().process_events()
 }

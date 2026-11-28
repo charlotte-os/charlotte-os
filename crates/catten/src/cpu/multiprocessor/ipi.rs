@@ -14,10 +14,9 @@ use crate::cpu::isa::constants::interrupt_vectors::IPI_DOORBELL_VECTOR;
 use crate::cpu::isa::interface::interrupts::LocalIntCtlrIfce;
 use crate::cpu::isa::interrupts::LocalIntCtlr;
 use crate::cpu::isa::lp::LpId;
-use crate::cpu::isa::lp::ops::get_lp_id;
+use crate::cpu::isa::lp::ops::{get_local_data, get_lp_id};
 use crate::cpu::isa::memory::tlb;
 use crate::cpu::multiprocessor::get_lp_count;
-use crate::cpu::scheduler::system_scheduler::SYSTEM_SCHEDULER;
 use crate::memory::linear::VirtualAddress;
 use crate::memory::{AddressSpaceId, KERNEL_ASID, get_current_asid};
 
@@ -81,7 +80,7 @@ impl IpiRpc {
                 }
             }
             IpiRpc::Wakeup => {
-                SYSTEM_SCHEDULER.read().get_lp_scheduler().lock().set_ctx_switch_pending();
+                get_local_data().local_sched.lock().set_ctx_switch_pending();
                 // The actual attempt to switch happens on the interrupt exit path
             }
         }

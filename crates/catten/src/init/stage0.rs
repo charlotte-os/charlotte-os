@@ -4,9 +4,9 @@ use alloc::boxed::Box;
 use crate::cpu::isa::init::IsaInitializer;
 use crate::cpu::isa::interface::init::InitInterface;
 use crate::cpu::isa::lp;
-use crate::cpu::isa::lp::ops::get_lp_id;
+use crate::cpu::isa::lp::ops::{get_lp_id, set_local_data};
+use crate::cpu::multiprocessor::local::{LOCAL_DATA_TABLE, LpLocalData};
 use crate::cpu::scheduler::lp_schedulers::round_robin::RoundRobin;
-use crate::cpu::scheduler::system_scheduler::SYSTEM_SCHEDULER;
 use crate::klib::time::duration::ExtDuration;
 use crate::log::{early_logln, logln};
 use crate::memory::PHYSICAL_FRAME_ALLOCATOR;
@@ -43,8 +43,10 @@ pub fn bsp_init() {
     logln!("LP 0: Constructing LP scheduler.");
     let sched = Box::new(RoundRobin::new(get_lp_id(), ExtDuration::from_millis(10)));
     logln!("LP 0: Created new LP scheduler on the heap. Submitting it to the system scheduler.");
+    let lp_id = get_lp_id();
+    LOCAL_DATA_TABLE.write().insert(lp_id, Box::new(LpLocalData::new(lp_id, sched)));
     unsafe {
-        SYSTEM_SCHEDULER.write().set_lp_scheduler(sched);
+        set_local_data(&LOCAL_DATA_TABLE.read()[&lp_id]);
     }
     logln!("LP 0: Submitted LP scheduler to the system scheduler.");
     logln!("LP 0: ISA independent initialization complete.");
@@ -63,10 +65,15 @@ pub fn ap_init() {
         }
     }
     logln!("LP {lp_id}: Performing ISA independent initialization.");
+    LOCAL_DATA_TABLE.write().insert(
+        lp_id,
+        Box::new(LpLocalData::new(
+            lp_id,
+            Box::new(RoundRobin::new(lp_id, ExtDuration::from_millis(10))),
+        )),
+    );
     unsafe {
-        SYSTEM_SCHEDULER
-            .write()
-            .set_lp_scheduler(Box::new(RoundRobin::new(get_lp_id(), ExtDuration::from_millis(10))));
+        set_local_data(&LOCAL_DATA_TABLE.read()[&lp_id]);
     }
     logln!("LP {lp_id}: ISA independent initialization complete.");
 }

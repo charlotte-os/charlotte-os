@@ -1,19 +1,29 @@
 .code64
 
 .extern dispatch_dynamic_interrupt
-.extern increment_interrupt_depth
-.extern decrement_interrupt_depth
 .extern cond_yield_lp
 .extern signal_eoi
 .extern DYN_VECS_PER_LP
 .extern DYN_VEC_START_OFFSET
 
+# .macro m_inc_int_depth
+#     inc word ptr gs:[4]
+# .endm
+# .macro m_dec_int_depth
+#     dec word ptr gs:[4]
+# .endm
+
 .macro m_dyn_isr vector:req
 .global dyn_isr_\vector
 dyn_isr_\vector:
+//; Dynamic ISR prologue: increment interrupt depth and prepare for nested interrupts
+    cli
+    push rax
+    mov rax, INTERRUPT_DEPTH_OFFSET
+    inc word ptr gs:[rax]
+    sti
 //; Save RFLAGS and caller saved registers
     pushfq
-    push rax
     push rdi
     push rsi
     push rdx
@@ -27,12 +37,10 @@ dyn_isr_\vector:
     mov rbp, rsp
     and rsp, ~0xf
     cld
-    call increment_interrupt_depth
     mov rdi, \vector
     call dispatch_dynamic_interrupt
 //; Signal EOI since these interrupts all come through the LAPIC
     call signal_eoi
-    call decrement_interrupt_depth
 //; Execute context switch if pending
     call cond_yield_lp
 //; Restore the stack pointer to the value before alignment correction
@@ -47,8 +55,13 @@ dyn_isr_\vector:
     pop rdx
     pop rsi
     pop rdi
-    pop rax
     popfq
+//; Dynamic ISR epilogue: decrement interrupt depth and restore RAX
+    cli
+    mov rax, INTERRUPT_DEPTH_OFFSET
+    dec word ptr gs:[rax]
+    pop rax
+    sti
 //; Exit ISR
     iretq
 .endm

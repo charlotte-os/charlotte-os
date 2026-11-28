@@ -33,7 +33,6 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::cpu::isa::lp::LpId;
 use crate::cpu::isa::lp::ops::{get_int_state, get_lp_id, mask_interrupts, unmask_interrupts};
-use crate::cpu::multiprocessor::interrupt_tracking::INT_STATE;
 use crate::cpu::multiprocessor::startup::ID_COUNTER;
 
 /// Size of the on-stack buffer each log message is formatted into before it is written out.
@@ -47,9 +46,9 @@ const LOG_BUFFER_SIZE: usize = 512;
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sinks {
-    /// The early console only, which is usable before the heap and LP IDs exist.
+    /// The early console only, which is usable before the heap, LP IDs and LP local data exist.
     EarlyConsole,
-    /// Every sink. Requires the heap and, on the first use, the LP count.
+    /// Every sink. Requires the heap but not LP local data.
     All,
 }
 
@@ -92,20 +91,11 @@ fn emit(text: &str, sinks: Sinks) {
     // which may allocate or log, never happens while other LPs wait on this one.
     #[cfg(feature = "display")]
     let display = (sinks == Sinks::All).then(flanterm::context);
-    // `log!` and `logln!` require the heap, so they nest with other interrupt masking through
-    // `INT_STATE`. The early macros must work before `INT_STATE` can be allocated, so they save
-    // and restore the interrupt flag themselves.
-    let saved_int_state = match sinks {
-        Sinks::All => {
-            INT_STATE.save_int();
-            None
-        }
-        Sinks::EarlyConsole => {
-            let int_state = get_int_state();
-            mask_interrupts!();
-            Some(int_state)
-        }
-    };
+    // The interrupt flag is saved and restored directly rather than through the LP's local data:
+    // logging has to work before that data exists, and this critical section is strictly nested
+    // and takes no lock that tracks interrupt state, so a plain save and restore nests correctly.
+    let interrupts_were_enabled = get_int_state();
+    mask_interrupts!();
     while EMIT_OWNER
         .compare_exchange_weak(NO_OWNER, me, Ordering::Acquire, Ordering::Relaxed)
         .is_err()
@@ -118,10 +108,8 @@ fn emit(text: &str, sinks: Sinks) {
     }
     let _ = early::EARLY_CONSOLE.lock().write_str(text);
     EMIT_OWNER.store(NO_OWNER, Ordering::Release);
-    match saved_int_state {
-        None => INT_STATE.restore_int(),
-        Some(true) => unmask_interrupts!(),
-        Some(false) => {}
+    if interrupts_were_enabled {
+        unmask_interrupts!();
     }
 }
 
