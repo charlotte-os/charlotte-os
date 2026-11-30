@@ -55,4 +55,7 @@ pub trait ExtIntCtlrIfce {
         pin_num: Self::EicPinNum,
         mask_state: bool,
     ) -> Result<(), Self::Error>;
+    /// Get the input corresponding to a given Global System Interrupt (GSI) if it maps to an
+    /// input to this external interrupt controller.
+    fn try_get_gsi_input(&self, gsi: u32) -> Option<Self::EicPinNum>;
 }

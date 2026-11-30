@@ -124,11 +124,6 @@ impl Ioapic {
         let reg_high = self.read_reg32(high_offset);
         irte::Irte::from_reg_vals(reg_low, reg_high)
     }
-
-    pub fn pin_for_gsi(&self, gsi: u32) -> Option<u8> {
-        let pin = gsi.checked_sub(self.acpi_gsi_base)?;
-        (pin < self.num_redirection_entries as u32).then_some(pin as u8)
-    }
 }
 
 impl ExtIntCtlrIfce for Ioapic {
@@ -170,5 +165,10 @@ impl ExtIntCtlrIfce for Ioapic {
         entry.set_mask_bit(masked);
         self.set_irte(pin, entry);
         Ok(())
+    }
+
+    fn try_get_gsi_input(&self, gsi: u32) -> Option<Self::EicPinNum> {
+        let pin = gsi.checked_sub(self.acpi_gsi_base)?;
+        (pin < self.num_redirection_entries as u32).then_some(pin as Self::EicPinNum)
     }
 }

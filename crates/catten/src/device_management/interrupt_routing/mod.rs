@@ -94,6 +94,10 @@ impl InterruptRouter {
         /* Install the interrupt handler with a suitable target */
         let ih_map_lock = DYN_IH_MAP.write();
         let target = ih_map_lock.find_available_target().ok_or(Error::InterruptVectorsExhausted)?;
-        todo!()
+        todo!("Install the handler.");
+        todo!(
+            "Install the target to the source. Create any necessary remapping entries if \
+             interrupt remapping is enabled."
+        );
     }
 }
