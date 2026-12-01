@@ -12,7 +12,7 @@ use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, ThreadCount, ThreadId, Th
 use crate::klib::observer::{Observable, Observer};
 use crate::klib::time::duration::ExtDuration;
 use crate::memory::AddressSpaceId;
-use crate::timers::TimerEvent;
+use crate::timers::{TimerEvent, Timestamp};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ThreadHandle(ThreadId);
@@ -39,6 +39,8 @@ impl Ord for ThreadHandle {
 pub struct RoundRobin {
     lp_id: LpId,
     quantum: ExtDuration,
+    thread_time_used: ExtDuration,
+    last_timestamp: Timestamp,
     is_idle: bool,
     timer_event_observer: Arc<super::TimerEventObserver>,
     run_queue: VecDeque<ThreadHandle>,
@@ -50,6 +52,8 @@ impl RoundRobin {
         Self {
             lp_id,
             quantum,
+            thread_time_used: ExtDuration::from_picos(0),
+            last_timestamp: Timestamp::default(),
             is_idle: false,
             timer_event_observer: Arc::new(super::TimerEventObserver(AtomicBool::default())),
             run_queue: VecDeque::new(),
