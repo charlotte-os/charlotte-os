@@ -78,10 +78,9 @@ mod platform {
             return UACPI_STATUS_INVALID_ARGUMENT;
         };
         let ioapics = IOAPIC_LIST.read();
-        let Some((id, pin)) = ioapics
-            .iter()
-            .find_map(|(id, controller)| controller.lock().pin_for_gsi(gsi).map(|pin| (*id, pin)))
-        else {
+        let Some((id, pin)) = ioapics.iter().find_map(|(id, controller)| {
+            controller.lock().try_get_gsi_input(gsi).map(|pin| (*id, pin))
+        }) else {
             return UACPI_STATUS_NOT_FOUND;
         };
         let registration = allocate_object(Registration {
