@@ -80,7 +80,11 @@ impl IpiRpc {
                 }
             }
             IpiRpc::Wakeup => {
-                get_local_data().local_sched.lock().set_ctx_switch_pending();
+                get_local_data()
+                    .local_sched
+                    .lock()
+                    .get_thread_timer_tracker_mut()
+                    .ctx_switch_pending = true;
                 // The actual attempt to switch happens on the interrupt exit path
             }
         }

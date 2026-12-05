@@ -47,7 +47,7 @@ pub fn spawn_thread_on_lp(
 /// of the ISR at which point all ISRs with the sole exception of double fault and other ISA
 /// specific analogues call `cond_yield_lp` to carry out pending context switches.
 pub fn yield_lp() {
-    get_local_data().local_sched.lock().set_ctx_switch_pending();
+    get_local_data().local_sched.lock().get_thread_timer_tracker_mut().ctx_switch_pending = true;
     crate::cpu::isa::lp::ops::cond_yield_lp();
 }
 

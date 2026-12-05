@@ -17,6 +17,14 @@ pub fn get_core_count() -> u32 {
 
 pub struct LogicalProcessor {
     pub id: u32,
-    pub core_id: u32,
     pub is_idle: bool,
+}
+
+impl LogicalProcessor {
+    pub fn new(id: u32) -> LogicalProcessor {
+        LogicalProcessor {
+            id,
+            is_idle: false,
+        }
+    }
 }

@@ -34,7 +34,7 @@ pub enum Error {
 }
 
 #[derive(Debug)]
-struct ThreadTimeTracker {
+pub struct ThreadTimeTracker {
     pub quantum: ExtDuration,
     pub ctx_switch_pending: bool,
     pub thread_time_used: ExtDuration,

@@ -6,6 +6,7 @@ use core::sync::atomic::AtomicU16;
 use spin::RwLock;
 
 use crate::cpu::isa::lp::LpId;
+use crate::cpu::multiprocessor::LogicalProcessor;
 use crate::cpu::multiprocessor::int_state::InterruptState;
 use crate::cpu::multiprocessor::spin::mutex::Mutex;
 use crate::cpu::scheduler::lp_schedulers::LpScheduler;
@@ -16,7 +17,7 @@ use crate::timers::TimerQueue;
 pub static LOCAL_DATA_TABLE: RwLock<BTreeMap<LpId, Box<LpLocalData>>> =
     RwLock::new(BTreeMap::new());
 pub struct LpLocalData {
-    pub id: LpId,
+    pub lp: LogicalProcessor,
     pub interrupt_depth: AtomicU16,
     pub interrupt_state: InterruptState,
     pub timer_queue: Mutex<TimerQueue>,
@@ -28,7 +29,7 @@ pub static INTERRUPT_DEPTH_OFFSET: usize = offset_of!(LpLocalData, interrupt_dep
 impl LpLocalData {
     pub fn new(id: LpId, sched: Box<dyn LpScheduler>) -> LpLocalData {
         LpLocalData {
-            id,
+            lp: LogicalProcessor::new(id),
             interrupt_depth: AtomicU16::new(0),
             interrupt_state: InterruptState::default(),
             timer_queue: Mutex::new(TimerQueue::default()),

@@ -1,3 +1,5 @@
+use crate::cpu::isa::interface::timers::LpTimerIfce;
+use crate::cpu::isa::timers::LpTimer;
 use crate::cpu::scheduler::system_scheduler;
 use crate::log::logln;
 mod pcie;
@@ -170,14 +172,14 @@ pub extern "C" fn cond_yield_lp() {
 }
 
 fn get_ctx_switch_params(idle: &mut bool) -> Option<(*mut VirtualAddress, *const VirtualAddress)> {
-    let mut local = get_local_data().local_sched.lock();
-    if !local.is_ctx_switch_pending() {
+    let mut lsched = get_local_data().local_sched.lock();
+    if !lsched.get_thread_timer_tracker_mut().ctx_switch_pending {
         None
     } else {
-        let current = local.get_tid();
-        match local.next() {
+        let current = lsched.get_tid();
+        match lsched.next() {
             Ok(next) => {
-                local.clear_ctx_switch_pending();
+                lsched.get_thread_timer_tracker_mut().ctx_switch_pending = false;
                 if current == Some(next) {
                     None
                 } else {
@@ -191,7 +193,7 @@ fn get_ctx_switch_params(idle: &mut bool) -> Option<(*mut VirtualAddress, *const
                 }
             }
             Err(_) => {
-                local.stop();
+                lsched.get_thread_timer_tracker_mut().stop_and_update(LpTimer::now());
                 *idle = true;
                 None
             }

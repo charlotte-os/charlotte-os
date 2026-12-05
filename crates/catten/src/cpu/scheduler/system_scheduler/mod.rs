@@ -33,10 +33,10 @@ pub fn submit_ready_thread(tid: ThreadId) -> Result<LpId, Error> {
     };
     let ldtab_lk = LOCAL_DATA_TABLE.read();
     let mut scheduler = ldtab_lk[&target].local_sched.lock();
-    let was_idle = scheduler.is_idle();
+    let was_idle = ldtab_lk[&target].lp.is_idle;
     scheduler.add_thread(tid).map_err(|_| Error::InvalidThread)?;
     let lp_id = scheduler.get_lp_id();
-    scheduler.set_ctx_switch_pending();
+    scheduler.get_thread_timer_tracker_mut().ctx_switch_pending = true;
     drop(scheduler);
     if was_idle && lp_id != get_lp_id() {
         let _ = LocalIntCtlr::send_unicast_ipi(lp_id, LAPIC_TIMER_VECTOR);
@@ -50,7 +50,7 @@ pub fn submit_ready_thread(tid: ThreadId) -> Result<LpId, Error> {
 pub fn prepare_to_block(tid: ThreadId) -> Result<Arc<waker::Waker>, Error> {
     let lp_id = get_lp_id();
     let ldtab_lk = LOCAL_DATA_TABLE.read();
-    let scheduler = ldtab_lk[&lp_id].local_sched.lock();
+    let mut scheduler = ldtab_lk[&lp_id].local_sched.lock();
     if scheduler.get_tid() != Some(tid) {
         return Err(Error::InvalidThread);
     }
@@ -61,7 +61,7 @@ pub fn prepare_to_block(tid: ThreadId) -> Result<Arc<waker::Waker>, Error> {
     }
     let waker = Arc::new(waker::Waker::new(tid, lp_id));
     thread.state = ThreadState::Blocked(waker.clone());
-    scheduler.set_ctx_switch_pending();
+    scheduler.get_thread_timer_tracker_mut().ctx_switch_pending = true;
     Ok(waker)
 }
 
@@ -85,8 +85,8 @@ pub fn wake_thread(wake: &Arc<waker::Waker>) {
         drop(threads);
         scheduler.add_thread(wake.thread_id).expect("Failed to resume blocked thread");
     }
-    scheduler.set_ctx_switch_pending();
-    let was_idle = scheduler.is_idle();
+    scheduler.get_thread_timer_tracker_mut().ctx_switch_pending = true;
+    let was_idle = ldtab_lk[&wake.lp_id].lp.is_idle;
     drop(scheduler);
     if was_idle && wake.lp_id != get_lp_id() {
         let _ = LocalIntCtlr::send_unicast_ipi(wake.lp_id, LAPIC_TIMER_VECTOR);
