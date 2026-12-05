@@ -52,7 +52,8 @@ impl ThreadTimeTracker {
     }
 
     pub fn stop_and_update(&mut self, stop_time: Timestamp) {
-        self.thread_time_used += stop_time - self.last_start_time;
+        self.thread_time_used +=
+            (stop_time - self.last_start_time) as u128 * LpTimer::get_ts_cycle_period().as_picos();
         if self.thread_time_used >= self.quantum {
             self.ctx_switch_pending = true;
         }

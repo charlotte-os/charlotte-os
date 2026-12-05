@@ -6,18 +6,17 @@
 .extern DYN_VECS_PER_LP
 .extern DYN_VEC_START_OFFSET
 
-# .macro m_inc_int_depth
-#     inc word ptr gs:[4]
-# .endm
-# .macro m_dec_int_depth
-#     dec word ptr gs:[4]
-# .endm
-
 .macro m_dyn_isr vector:req
 .global dyn_isr_\vector
 dyn_isr_\vector:
 //; Dynamic ISR prologue: increment interrupt depth and prepare for nested interrupts
     cli
+    push rax
+    push rdx
+    push rcx
+    rdtscp
+    shl rdx, 32
+    or rax, rdx
     push rax
     mov rax, INTERRUPT_DEPTH_OFFSET
     inc word ptr gs:[rax]
@@ -26,7 +25,6 @@ dyn_isr_\vector:
     pushfq
     push rdi
     push rsi
-    push rdx
     push rcx
     push r8
     push r9
@@ -52,7 +50,6 @@ dyn_isr_\vector:
     pop r9
     pop r8
     pop rcx
-    pop rdx
     pop rsi
     pop rdi
     popfq
@@ -60,6 +57,7 @@ dyn_isr_\vector:
     cli
     mov rax, INTERRUPT_DEPTH_OFFSET
     dec word ptr gs:[rax]
+    pop rdx
     pop rax
     sti
 //; Exit ISR
