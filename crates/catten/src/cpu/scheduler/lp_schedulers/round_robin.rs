@@ -1,18 +1,25 @@
 use alloc::collections::vec_deque::VecDeque;
 use alloc::sync::Arc;
-use core::sync::atomic::{AtomicBool, Ordering};
 
-use hashbrown::HashMap;
+use spin::LazyLock;
 
+use crate::cpu::isa::interface::timers::LpTimerIfce;
 use crate::cpu::isa::lp::LpId;
 use crate::cpu::isa::lp::ops::get_local_data;
-use crate::cpu::isa::memory::paging::HwAsid;
-use crate::cpu::scheduler::lp_schedulers::{Error, LpScheduler};
+use crate::cpu::isa::timers::LpTimer;
+use crate::cpu::scheduler::lp_schedulers::{Error, LpScheduler, ThreadTimeTracker};
 use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, ThreadCount, ThreadId, ThreadState};
-use crate::klib::observer::{Observable, Observer};
+use crate::klib::observer::{CallOnNotify, Observable, Observer};
 use crate::klib::time::duration::ExtDuration;
-use crate::memory::AddressSpaceId;
-use crate::timers::{TimerEvent, Timestamp};
+use crate::timers::TimerEvent;
+
+static TIMER_CB: LazyLock<Arc<dyn Observer>> = LazyLock::new(|| {
+    CallOnNotify::new(|| {
+        let stop_time = LpTimer::now();
+        let mut sched = get_local_data().local_sched.lock();
+        sched.get_thread_timer_tracker_mut().stop_and_update(stop_time);
+    }) as Arc<dyn Observer>
+});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ThreadHandle(ThreadId);
@@ -38,11 +45,7 @@ impl Ord for ThreadHandle {
 #[derive(Debug)]
 pub struct RoundRobin {
     lp_id: LpId,
-    quantum: ExtDuration,
-    thread_time_used: ExtDuration,
-    last_timestamp: Timestamp,
-    is_idle: bool,
-    timer_event_observer: Arc<super::TimerEventObserver>,
+    pub thread_time_tracker: ThreadTimeTracker,
     run_queue: VecDeque<ThreadHandle>,
     current_handle: Option<ThreadHandle>,
 }
@@ -51,21 +54,15 @@ impl RoundRobin {
     pub fn new(lp_id: LpId, quantum: ExtDuration) -> Self {
         Self {
             lp_id,
-            quantum,
-            thread_time_used: ExtDuration::from_picos(0),
-            last_timestamp: Timestamp::default(),
-            is_idle: false,
-            timer_event_observer: Arc::new(super::TimerEventObserver(AtomicBool::default())),
+            thread_time_tracker: ThreadTimeTracker::new(quantum),
             run_queue: VecDeque::new(),
             current_handle: None,
         }
     }
 
     fn set_next_timer_event(&self) {
-        let timer_event = TimerEvent::from(self.quantum);
-        timer_event.register_observer(
-            Arc::downgrade(&self.timer_event_observer) as alloc::sync::Weak<dyn Observer>
-        );
+        let timer_event = TimerEvent::from(self.thread_time_tracker.quantum);
+        timer_event.register_observer(Arc::downgrade(&TIMER_CB) as alloc::sync::Weak<dyn Observer>);
         get_local_data().timer_queue.lock().add_event(timer_event);
     }
 }
@@ -83,17 +80,12 @@ impl LpScheduler for RoundRobin {
         }
     }
 
-    fn is_ctx_switch_pending(&self) -> bool {
-        self.timer_event_observer.0.load(Ordering::Acquire)
+    fn get_thread_time_tracker(&self) -> &ThreadTimeTracker {
+        &self.thread_time_tracker
     }
 
-    fn set_ctx_switch_pending(&self) {
-        self.timer_event_observer.0.store(true, core::sync::atomic::Ordering::Release);
-    }
-
-    fn clear_ctx_switch_pending(&self) {
-        self.timer_event_observer.0.store(false, core::sync::atomic::Ordering::Release);
-        self.set_next_timer_event();
+    fn get_thread_timer_tracker_mut(&mut self) -> &mut ThreadTimeTracker {
+        &mut self.thread_time_tracker
     }
 
     fn next(&mut self) -> Result<ThreadId, Error> {
@@ -119,7 +111,7 @@ impl LpScheduler for RoundRobin {
         let next = self.run_queue.pop_front().unwrap();
         self.current_handle = Some(next);
         threads.get_mut(next.0).unwrap().state = ThreadState::Running(self.lp_id);
-        self.is_idle = false;
+        self.thread_time_tracker.reset(self.thread_time_tracker.quantum);
         Ok(next.0)
     }
 
@@ -158,19 +150,6 @@ impl LpScheduler for RoundRobin {
                 None => Err(Error::ThreadNotAssignedToThisLp),
             }
         }
-    }
-
-    fn is_idle(&self) -> bool {
-        self.is_idle
-    }
-
-    fn start(&mut self) {
-        self.is_idle = false;
-        self.set_next_timer_event();
-    }
-
-    fn stop(&mut self) {
-        self.is_idle = true;
     }
 
     fn thread_count(&self) -> ThreadCount {

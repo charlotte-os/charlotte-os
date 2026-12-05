@@ -1,29 +1,28 @@
 pub mod round_robin;
 use alloc::fmt::Debug;
 use alloc::sync::Arc;
+use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, Ordering};
 
+use lock_api::RawMutex;
+
+use crate::cpu::isa::interface::timers::LpTimerIfce;
 use crate::cpu::isa::lp::LpId;
+use crate::cpu::isa::timers::LpTimer;
+use crate::cpu::multiprocessor::spin::mutex::{Mutex, MutexCore};
 use crate::cpu::scheduler::threads::{ThreadCount, ThreadId};
 use crate::klib::observer::Observer;
+use crate::klib::time::duration::ExtDuration;
+use crate::timers::Timestamp;
 
 pub trait LpScheduler: Debug + Send {
     fn get_lp_id(&self) -> LpId;
     fn get_tid(&self) -> Option<ThreadId>;
-    fn is_ctx_switch_pending(&self) -> bool;
-    /* The following two functions should use interior mutability to access an internal atomic
-     * for safe lock free operaton. */
-    fn set_ctx_switch_pending(&self);
-    /* This should clear the pending context switch field and when appropriate create and submit
-     * a new TimerEvent to the local TimerQueue so the pending context switch will get set to
-     * true again when the event notifies */
-    fn clear_ctx_switch_pending(&self);
+    fn get_thread_time_tracker(&self) -> &ThreadTimeTracker;
+    fn get_thread_timer_tracker_mut(&mut self) -> &mut ThreadTimeTracker;
     fn next(&mut self) -> Result<ThreadId, Error>;
     fn add_thread(&mut self, tid: ThreadId) -> Result<(), Error>;
     fn remove_thread(&mut self, tid: ThreadId) -> Result<(), Error>;
-    fn is_idle(&self) -> bool;
-    fn start(&mut self);
-    fn stop(&mut self);
     fn thread_count(&self) -> ThreadCount;
 }
 
@@ -35,10 +34,38 @@ pub enum Error {
 }
 
 #[derive(Debug)]
-struct TimerEventObserver(AtomicBool);
+struct ThreadTimeTracker {
+    pub quantum: ExtDuration,
+    pub ctx_switch_pending: bool,
+    pub thread_time_used: ExtDuration,
+    pub last_start_time: Timestamp,
+}
 
-impl Observer for TimerEventObserver {
-    fn notify(self: Arc<Self>) {
-        self.0.store(true, Ordering::Release);
+impl ThreadTimeTracker {
+    pub fn new(quantum: ExtDuration) -> Self {
+        Self {
+            quantum,
+            ctx_switch_pending: false,
+            thread_time_used: ExtDuration::default(),
+            last_start_time: Timestamp::default(),
+        }
+    }
+
+    pub fn stop_and_update(&mut self, stop_time: Timestamp) {
+        self.thread_time_used += stop_time - self.last_start_time;
+        if self.thread_time_used >= self.quantum {
+            self.ctx_switch_pending = true;
+        }
+    }
+
+    pub fn track(&mut self, start_time: Timestamp) {
+        self.last_start_time = start_time;
+    }
+
+    pub fn reset(&mut self, quantum: ExtDuration) {
+        self.quantum = quantum;
+        self.ctx_switch_pending = false;
+        self.thread_time_used = ExtDuration::default();
+        self.last_start_time = Timestamp::default();
     }
 }

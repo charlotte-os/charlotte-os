@@ -1,6 +1,8 @@
+use core::ops::AddAssign;
+
 use crate::klib::constants::{MICROS_PER_SEC, MILLIS_PER_SEC, NANOS_PER_SEC, PICOS_PER_SEC};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ExtDuration {
     picos: u128,
 }
@@ -74,5 +76,33 @@ impl core::ops::Rem for ExtDuration {
         ExtDuration {
             picos: self.picos % rhs.picos,
         }
+    }
+}
+
+impl<T: Into<u128>> AddAssign<T> for ExtDuration {
+    fn add_assign(&mut self, rhs: T) {
+        self.picos += rhs.into();
+    }
+}
+
+impl core::ops::Sub for ExtDuration {
+    type Output = ExtDuration;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        ExtDuration {
+            picos: self.picos - rhs.picos,
+        }
+    }
+}
+
+impl Ord for ExtDuration {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.picos.cmp(&other.picos)
+    }
+}
+
+impl PartialOrd for ExtDuration {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
     }
 }

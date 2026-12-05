@@ -14,3 +14,9 @@ pub fn get_lp_count() -> u32 {
 pub fn get_core_count() -> u32 {
     todo!()
 }
+
+pub struct LogicalProcessor {
+    pub id: u32,
+    pub core_id: u32,
+    pub is_idle: bool,
+}
