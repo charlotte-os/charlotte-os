@@ -44,7 +44,8 @@ pub fn init_lp_state() {
 #[rustfmt::skip]
 #[macro_export]
 macro_rules! await_interrupt {
-    () => {
+    () => {{
+        crate::cpu::isa::lp::ops::get_local_data().lp.lock().is_idle = true;
         loop {
             unsafe {
                 core::arch::asm!(
@@ -54,7 +55,7 @@ macro_rules! await_interrupt {
                 );
             }
         }
-    };
+    }};
 }
 #[rustfmt::skip]
 pub use await_interrupt;
@@ -119,7 +120,7 @@ pub fn get_lp_id() -> LpId {
     unsafe { msrs::read(TSC_AUX) as LpId }
 }
 
-use crate::cpu::scheduler::threads::THREAD_DIRECTORY;
+use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, ThreadTable};
 use crate::memory::VirtualAddress;
 
 #[inline]
@@ -156,14 +157,10 @@ pub extern "C" fn cond_yield_lp() {
         let switch_params = get_ctx_switch_params(&mut idle);
         if let Some((current, next)) = switch_params {
             switch_ctx(current.cast::<u64>(), next.cast::<u64>());
-        }
-        if !idle {
+        } else if !idle {
             break;
-        }
-        // STI's interrupt shadow closes the wakeup-before-HLT race. The blocked
-        // thread's current handle remains available until its stack is saved.
-        unsafe {
-            asm!("sti", "hlt", "cli", options(nomem, nostack));
+        } else {
+            await_interrupt!()
         }
     }
     if interrupts_were_enabled {
@@ -181,19 +178,36 @@ fn get_ctx_switch_params(idle: &mut bool) -> Option<(*mut VirtualAddress, *const
             Ok(next) => {
                 lsched.get_thread_timer_tracker_mut().ctx_switch_pending = false;
                 if current == Some(next) {
+                    // Next thread is the same as the current one
+                    *idle = false;
                     None
                 } else {
-                    let mut threads = THREAD_DIRECTORY.write();
+                    // Next thread is different from the current one, so we need to perform a
+                    // context switch
                     let saved_stack = current.map_or(core::ptr::null_mut(), |tid| {
-                        &raw mut threads.get_mut(tid).unwrap().context.kernel_stack_buf.curr_sp
+                        &raw mut THREAD_DIRECTORY
+                            .write()
+                            .get_mut(tid)
+                            .unwrap()
+                            .context
+                            .kernel_stack_buf
+                            .curr_sp
                     });
-                    let next_stack =
-                        &raw const threads.get(next).unwrap().context.kernel_stack_buf.curr_sp;
+                    let next_stack = &raw const THREAD_DIRECTORY
+                        .write()
+                        .get(next)
+                        .unwrap()
+                        .context
+                        .kernel_stack_buf
+                        .curr_sp;
+                    *idle = false;
                     Some((saved_stack, next_stack))
                 }
             }
             Err(_) => {
-                lsched.get_thread_timer_tracker_mut().stop_and_update(LpTimer::now());
+                // No next thread is available, so the current processor will enter the idle state
+                // and wait for interrupts
+                unsafe { lsched.get_thread_timer_tracker_mut().stop_and_update(LpTimer::now()) };
                 *idle = true;
                 None
             }

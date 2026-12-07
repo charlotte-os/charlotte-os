@@ -33,7 +33,7 @@ pub fn submit_ready_thread(tid: ThreadId) -> Result<LpId, Error> {
     };
     let ldtab_lk = LOCAL_DATA_TABLE.read();
     let mut scheduler = ldtab_lk[&target].local_sched.lock();
-    let was_idle = ldtab_lk[&target].lp.is_idle;
+    let was_idle = ldtab_lk[&target].lp.lock().is_idle;
     scheduler.add_thread(tid).map_err(|_| Error::InvalidThread)?;
     let lp_id = scheduler.get_lp_id();
     scheduler.get_thread_timer_tracker_mut().ctx_switch_pending = true;
@@ -50,12 +50,13 @@ pub fn submit_ready_thread(tid: ThreadId) -> Result<LpId, Error> {
 pub fn prepare_to_block(tid: ThreadId) -> Result<Arc<waker::Waker>, Error> {
     let lp_id = get_lp_id();
     let ldtab_lk = LOCAL_DATA_TABLE.read();
+    /* The thread directory is always locked before any scheduler locks to prevent deadlocks. */
+    let mut tdlk = THREAD_DIRECTORY.write();
     let mut scheduler = ldtab_lk[&lp_id].local_sched.lock();
     if scheduler.get_tid() != Some(tid) {
         return Err(Error::InvalidThread);
     }
-    let mut threads = THREAD_DIRECTORY.write();
-    let thread = threads.get_mut(tid).map_err(|_| Error::InvalidThread)?;
+    let thread = tdlk.get_mut(tid).map_err(|_| Error::InvalidThread)?;
     if !matches!(thread.state, ThreadState::Running(_)) {
         return Err(Error::AlreadyBlocked);
     }
@@ -86,7 +87,7 @@ pub fn wake_thread(wake: &Arc<waker::Waker>) {
         scheduler.add_thread(wake.thread_id).expect("Failed to resume blocked thread");
     }
     scheduler.get_thread_timer_tracker_mut().ctx_switch_pending = true;
-    let was_idle = ldtab_lk[&wake.lp_id].lp.is_idle;
+    let was_idle = ldtab_lk[&wake.lp_id].lp.lock().is_idle;
     drop(scheduler);
     if was_idle && wake.lp_id != get_lp_id() {
         let _ = LocalIntCtlr::send_unicast_ipi(wake.lp_id, LAPIC_TIMER_VECTOR);
@@ -109,11 +110,9 @@ pub fn abort_thread(tid: ThreadId) -> Result<ThreadId, Error> {
     if let Ok(thread) = td_lk.get_mut(tid) {
         match thread.state {
             ThreadState::Running(lp_id) | ThreadState::Ready(lp_id) => {
-                LOCAL_DATA_TABLE.read()[&lp_id]
-                    .local_sched
-                    .lock()
-                    .remove_thread(tid)
-                    .expect("Error removing thread from LP scheduler while aborting");
+                LOCAL_DATA_TABLE.read()[&lp_id].local_sched.lock().remove_thread(tid).expect(
+                    "Error removing thread from LP scheduler while aborting its execution.",
+                );
             }
             _ => {}
         }

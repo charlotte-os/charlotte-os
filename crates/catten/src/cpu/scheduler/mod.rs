@@ -3,7 +3,9 @@ use core::hint::unreachable_unchecked;
 
 use hashbrown::HashSet;
 
+use crate::cpu::isa::interface::timers::LpTimerIfce;
 use crate::cpu::isa::lp::ops::get_local_data;
+use crate::cpu::isa::timers::LpTimer;
 use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, Thread, ThreadId};
 use crate::klib::observer::{Observable as _, Observer};
 use crate::klib::time::duration::ExtDuration;
@@ -90,4 +92,25 @@ pub fn observe_thread_exit(
     } else {
         Err(system_scheduler::Error::InvalidThread)
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn pause_thread_time_tracking() {
+    let ts = LpTimer::now();
+    unsafe {
+        get_local_data().local_sched.lock().get_thread_timer_tracker_mut().stop_and_update(ts)
+    };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn resume_thread_time_tracking() {
+    let ts = LpTimer::now();
+    unsafe {
+        get_local_data().local_sched.lock().get_thread_timer_tracker_mut().track(ts);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn interate_thread_handle() {
+    let _ = get_local_data().local_sched.lock().next();
 }

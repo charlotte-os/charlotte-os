@@ -17,7 +17,7 @@ use crate::timers::TimerQueue;
 pub static LOCAL_DATA_TABLE: RwLock<BTreeMap<LpId, Box<LpLocalData>>> =
     RwLock::new(BTreeMap::new());
 pub struct LpLocalData {
-    pub lp: LogicalProcessor,
+    pub lp: Mutex<LogicalProcessor>,
     pub interrupt_depth: AtomicU16,
     pub interrupt_state: InterruptState,
     pub timer_queue: Mutex<TimerQueue>,
@@ -29,7 +29,7 @@ pub static INTERRUPT_DEPTH_OFFSET: usize = offset_of!(LpLocalData, interrupt_dep
 impl LpLocalData {
     pub fn new(id: LpId, sched: Box<dyn LpScheduler>) -> LpLocalData {
         LpLocalData {
-            lp: LogicalProcessor::new(id),
+            lp: Mutex::new(LogicalProcessor::new(id)),
             interrupt_depth: AtomicU16::new(0),
             interrupt_state: InterruptState::default(),
             timer_queue: Mutex::new(TimerQueue::default()),

@@ -17,9 +17,8 @@ dyn_isr_\vector:
     rdtscp
     shl rdx, 32
     or rax, rdx
-    push rax
-    mov rax, INTERRUPT_DEPTH_OFFSET
-    inc word ptr gs:[rax]
+    mov rcx, INTERRUPT_DEPTH_OFFSET
+    inc word ptr gs:[rcx]
     sti
 //; Save RFLAGS and caller saved registers
     pushfq

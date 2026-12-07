@@ -1,25 +1,9 @@
 use alloc::collections::vec_deque::VecDeque;
-use alloc::sync::Arc;
 
-use spin::LazyLock;
-
-use crate::cpu::isa::interface::timers::LpTimerIfce;
 use crate::cpu::isa::lp::LpId;
-use crate::cpu::isa::lp::ops::get_local_data;
-use crate::cpu::isa::timers::LpTimer;
 use crate::cpu::scheduler::lp_schedulers::{Error, LpScheduler, ThreadTimeTracker};
 use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, ThreadCount, ThreadId, ThreadState};
-use crate::klib::observer::{CallOnNotify, Observable, Observer};
 use crate::klib::time::duration::ExtDuration;
-use crate::timers::TimerEvent;
-
-static TIMER_CB: LazyLock<Arc<dyn Observer>> = LazyLock::new(|| {
-    CallOnNotify::new(|| {
-        let stop_time = LpTimer::now();
-        let mut sched = get_local_data().local_sched.lock();
-        sched.get_thread_timer_tracker_mut().stop_and_update(stop_time);
-    }) as Arc<dyn Observer>
-});
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ThreadHandle(ThreadId);
@@ -45,7 +29,7 @@ impl Ord for ThreadHandle {
 #[derive(Debug)]
 pub struct RoundRobin {
     lp_id: LpId,
-    pub thread_time_tracker: ThreadTimeTracker,
+    thread_time_tracker: ThreadTimeTracker,
     run_queue: VecDeque<ThreadHandle>,
     current_handle: Option<ThreadHandle>,
 }
@@ -58,12 +42,6 @@ impl RoundRobin {
             run_queue: VecDeque::new(),
             current_handle: None,
         }
-    }
-
-    fn set_next_timer_event(&self) {
-        let timer_event = TimerEvent::from(self.thread_time_tracker.quantum);
-        timer_event.register_observer(Arc::downgrade(&TIMER_CB) as alloc::sync::Weak<dyn Observer>);
-        get_local_data().timer_queue.lock().add_event(timer_event);
     }
 }
 
@@ -111,7 +89,6 @@ impl LpScheduler for RoundRobin {
         let next = self.run_queue.pop_front().unwrap();
         self.current_handle = Some(next);
         threads.get_mut(next.0).unwrap().state = ThreadState::Running(self.lp_id);
-        self.thread_time_tracker.reset(self.thread_time_tracker.quantum);
         Ok(next.0)
     }
 
