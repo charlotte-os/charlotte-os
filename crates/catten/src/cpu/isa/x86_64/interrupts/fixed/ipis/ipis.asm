@@ -1,52 +1,68 @@
 .code64
 
 .macro IPI_PROLOGUE
+    cli
     push rax
-    push rbx
-    push rcx
     push rdx
-    push rsi
+    push rcx
+    rdtscp
+    shl rdx, 32
+    or rax, rdx
+    mov rcx, INTERRUPT_DEPTH_OFFSET
+    inc word ptr gs:[rcx]
+//; Save RFLAGS and caller saved registers
+    pushfq
+    sti
     push rdi
-    push rbp
+    push rsi
     push r8
     push r9
     push r10
     push r11
-    push r12
-    push r13
-    push r14
-    push r15
-    pushfq
+//; Ensure the stack is 16 byte aligned
+    push rbp
+    mov rbp, rsp
+    and rsp, ~0xf
+    cld
+//; Only the outermost interrupt should pause thread time tracking
+    mov dx, word ptr gs:[rcx]
+    cmp dx, 1
+    jne 0f
+    mov rdi, rax
+    call pause_thread_time_tracking
+0:
+.endm
+
+.macro IPI_EPILOGUE
 /* IPIs are always level triggered so as not to be missed. Thus when the ISR runs we must signal
    end of interrupt to the local interrupt controller to ensure the ISR isn't called repeatedly
    ad infinitum
 */
     call signal_eoi
-.endm
-
-.macro IPI_EPILOGUE
-    popfq
-    pop r15
-    pop r14
-    pop r13
-    pop r12
+//; Only the outermost interrupt should resume thread time tracking
+    mov rcx, INTERRUPT_DEPTH_OFFSET
+    cli
+    dec word ptr gs:[rcx]
+    mov dx, word ptr gs:[rcx]
+    cmp dx, 0
+    jne 0f
+    call cond_yield_lp
+    call resume_thread_time_tracking
+0:
+    mov rsp, rbp
+    pop rbp
     pop r11
     pop r10
     pop r9
     pop r8
-    pop rbp
-    pop rdi
     pop rsi
-    pop rdx
+    pop rdi
+    popfq
     pop rcx
-    pop rbx
+    pop rdx
     pop rax
+    sti
 .endm
-
-.section .data
-.global sync_ipi_barrier
-sync_ipi_barrier:
-    .8byte 0
 
 .section .text
 .global isr_ipi_doorbell

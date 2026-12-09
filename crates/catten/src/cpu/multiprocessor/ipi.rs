@@ -17,6 +17,7 @@ use crate::cpu::isa::lp::LpId;
 use crate::cpu::isa::lp::ops::{get_local_data, get_lp_id};
 use crate::cpu::isa::memory::tlb;
 use crate::cpu::multiprocessor::get_lp_count;
+use crate::cpu::scheduler::yield_lp;
 use crate::memory::linear::VirtualAddress;
 use crate::memory::{AddressSpaceId, KERNEL_ASID, get_current_asid};
 
@@ -80,11 +81,8 @@ impl IpiRpc {
                 }
             }
             IpiRpc::Wakeup => {
-                get_local_data()
-                    .local_sched
-                    .lock()
-                    .get_thread_timer_tracker_mut()
-                    .ctx_switch_pending = true;
+                get_local_data().lp.lock().is_idle = false;
+                yield_lp();
                 // The actual attempt to switch happens on the interrupt exit path
             }
         }

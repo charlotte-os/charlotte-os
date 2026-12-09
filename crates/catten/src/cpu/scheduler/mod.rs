@@ -11,6 +11,7 @@ use crate::klib::observer::{Observable as _, Observer};
 use crate::klib::time::duration::ExtDuration;
 use crate::log::logln;
 use crate::memory::AddressSpaceId;
+use crate::timers::Timestamp;
 
 pub mod lp_schedulers;
 pub mod sync;
@@ -95,10 +96,13 @@ pub fn observe_thread_exit(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn pause_thread_time_tracking() {
-    let ts = LpTimer::now();
+pub extern "C" fn pause_thread_time_tracking(pause_time: Timestamp) {
     unsafe {
-        get_local_data().local_sched.lock().get_thread_timer_tracker_mut().stop_and_update(ts)
+        get_local_data()
+            .local_sched
+            .lock()
+            .get_thread_timer_tracker_mut()
+            .stop_and_update(pause_time)
     };
 }
 
@@ -111,6 +115,6 @@ pub extern "C" fn resume_thread_time_tracking() {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn interate_thread_handle() {
+pub extern "C" fn iterate_thread_handle() {
     let _ = get_local_data().local_sched.lock().next();
 }

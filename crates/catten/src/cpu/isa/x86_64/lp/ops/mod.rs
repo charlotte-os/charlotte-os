@@ -1,7 +1,6 @@
 use crate::cpu::isa::interface::timers::LpTimerIfce;
 use crate::cpu::isa::timers::LpTimer;
 use crate::cpu::scheduler::system_scheduler;
-use crate::log::logln;
 mod pcie;
 pub use pcie::*;
 
@@ -292,9 +291,14 @@ pub unsafe extern "C" fn kernel_thread_trampoline() -> ! {
 /// A completed kernel thread parks permanently. Its stack is retained because
 /// reclaiming the stack currently executing this function would be unsafe.
 #[unsafe(no_mangle)]
-pub extern "C" fn finish_kernel_thread() -> ! {
+pub extern "C" fn exit_kernel_thread() -> ! {
     let tid = crate::cpu::scheduler::system_scheduler::get_thread_id().unwrap();
     let _registration = system_scheduler::prepare_to_block(tid).unwrap();
+    THREAD_DIRECTORY
+        .write()
+        .get_mut(tid)
+        .expect("Failed to get thread directory entry for the current thread")
+        .mark_exited();
     crate::cpu::scheduler::yield_lp();
     unreachable!("A completed kernel thread was resumed")
 }
