@@ -1,4 +1,5 @@
 use crate::cpu::isa::lp::ops::{get_lp_id, mask_interrupts, unmask_interrupts};
+use crate::cpu::multiprocessor::get_lp_count;
 use crate::cpu::scheduler::threads::reaper::run_reaper;
 use crate::cpu::scheduler::{abort, spawn_thread};
 use crate::device_management::drivers::busses::pci_express::topology::PCIE_TOPOLOGY;
@@ -13,8 +14,19 @@ pub fn create_initial_threads() {
     logln!("Reaper thread spawned with ID = {thread_id}.");
     thread_id = spawn_thread(KERNEL_ASID, initialize_platform);
     logln!("Platform initialization thread spawned with ID = {thread_id}.");
+    for _ in 0..get_lp_count() {
+        thread_id = spawn_thread(KERNEL_ASID, test);
+        logln!("Test thread spawned with ID = {thread_id}.");
+    }
     unmask_interrupts!();
     logln!("Submitted all initial kernel threads.");
+}
+
+extern "C" fn test() {
+    let lp_id = get_lp_id();
+    loop {
+        logln!("Test function executed on LP {}.", lp_id);
+    }
 }
 
 /// Firmware initialization precedes discovery so drivers can safely evaluate AML.

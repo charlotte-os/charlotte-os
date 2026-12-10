@@ -4,7 +4,7 @@ use crate::cpu::isa::constants::interrupt_vectors::DYN_VEC_START_OFFSET;
 use crate::cpu::isa::init::gdt;
 use crate::cpu::isa::interrupts::idt::Idt;
 
-global_asm!(include_str!("dyn_isrs.asm"));
+global_asm!(include_str!("../../common/macros.inc.asm"), include_str!("dyn_isrs.asm"));
 
 unsafe extern "custom" {
     // Dynamic ISR dispatch stubs defined in assembly via a clever macro

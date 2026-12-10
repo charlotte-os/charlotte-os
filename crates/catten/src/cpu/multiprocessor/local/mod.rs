@@ -3,11 +3,13 @@ use alloc::collections::BTreeMap;
 use core::mem::offset_of;
 use core::sync::atomic::AtomicU16;
 
+use concurrent_queue::ConcurrentQueue;
 use spin::RwLock;
 
 use crate::cpu::isa::lp::LpId;
 use crate::cpu::multiprocessor::LogicalProcessor;
 use crate::cpu::multiprocessor::int_state::InterruptState;
+use crate::cpu::multiprocessor::ipi::IpiRpc;
 use crate::cpu::multiprocessor::spin::mutex::Mutex;
 use crate::cpu::scheduler::lp_schedulers::LpScheduler;
 use crate::timers::TimerQueue;
@@ -20,6 +22,7 @@ pub struct LpLocalData {
     pub lp: Mutex<LogicalProcessor>,
     pub interrupt_depth: AtomicU16,
     pub interrupt_state: InterruptState,
+    pub ipi_cmd_queue: ConcurrentQueue<IpiRpc>,
     pub timer_queue: Mutex<TimerQueue>,
     pub local_sched: Mutex<Box<dyn LpScheduler>>,
 }
@@ -32,6 +35,7 @@ impl LpLocalData {
             lp: Mutex::new(LogicalProcessor::new(id)),
             interrupt_depth: AtomicU16::new(0),
             interrupt_state: InterruptState::default(),
+            ipi_cmd_queue: ConcurrentQueue::unbounded(),
             timer_queue: Mutex::new(TimerQueue::default()),
             local_sched: Mutex::new(sched),
         }

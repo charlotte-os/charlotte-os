@@ -283,7 +283,7 @@ pub unsafe extern "C" fn kernel_thread_trampoline() -> ! {
         "sti",
         "sub rsp, 8",
         "call r12",
-        "call finish_kernel_thread",
+        "call exit_kernel_thread",
         "ud2",
     );
 }

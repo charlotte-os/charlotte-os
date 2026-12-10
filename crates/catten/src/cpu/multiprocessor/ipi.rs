@@ -17,11 +17,14 @@ use crate::cpu::isa::lp::LpId;
 use crate::cpu::isa::lp::ops::{get_local_data, get_lp_id};
 use crate::cpu::isa::memory::tlb;
 use crate::cpu::multiprocessor::get_lp_count;
+use crate::cpu::multiprocessor::local::LOCAL_DATA_TABLE;
 use crate::cpu::scheduler::yield_lp;
 use crate::memory::linear::VirtualAddress;
 use crate::memory::{AddressSpaceId, KERNEL_ASID, get_current_asid};
-
-pub static IPI_CMD_QUEUES: spin::LazyLock<IpiCmdQueues> = spin::LazyLock::new(IpiCmdQueues::new);
+pub enum Error {
+    InvalidLp,
+    FailedToSubmit,
+}
 
 #[inline(always)]
 pub fn send_doorbell_ipi(target_lp: LpId) {
@@ -36,34 +39,26 @@ pub fn send_multicast_doorbell_ipi(lps: &[LpId]) {
     }
 }
 
-#[derive(Debug)]
-pub struct IpiCmdQueues {
-    queues: Vec<ConcurrentQueue<IpiRpc>>,
+pub fn push_to(target_lp: LpId, ipi: IpiRpc) -> Result<(), Error> {
+    LOCAL_DATA_TABLE
+        .read()
+        .get(&target_lp)
+        .ok_or(Error::InvalidLp)?
+        .ipi_cmd_queue
+        .push(ipi)
+        .map_err(|_| Error::FailedToSubmit)?;
+    Ok(())
 }
 
-impl IpiCmdQueues {
-    pub fn new() -> Self {
-        Self {
-            queues: (0..get_lp_count()).map(|_| ConcurrentQueue::unbounded()).collect::<Vec<_>>(),
-        }
+pub fn push_to_multiple(lps: &[LpId], ipi: IpiRpc) -> Result<(), Error> {
+    for &lp in lps {
+        push_to(lp, ipi.clone())?;
     }
+    Ok(())
+}
 
-    pub fn push_to(&self, target_lp: usize, ipi: IpiRpc) {
-        self.queues[target_lp].push(ipi).expect("Failed to push IPI command to target LP");
-    }
-
-    pub fn push_to_multiple(&self, lps: &[LpId], ipi: IpiRpc) {
-        for &lp in lps {
-            self.queues[lp as usize]
-                .push(ipi.clone())
-                .expect("Failed to push IPI command to target LP");
-        }
-    }
-
-    pub fn pop_local(&self) -> Option<IpiRpc> {
-        let lp_id = get_lp_id();
-        self.queues[lp_id as usize].pop().ok()
-    }
+pub fn pop_local() -> Option<IpiRpc> {
+    get_local_data().ipi_cmd_queue.pop().ok()
 }
 
 #[derive(Debug, Clone)]
@@ -81,8 +76,10 @@ impl IpiRpc {
                 }
             }
             IpiRpc::Wakeup => {
-                get_local_data().lp.lock().is_idle = false;
-                yield_lp();
+                if get_local_data().lp.lock().is_idle {
+                    get_local_data().lp.lock().is_idle = false;
+                    yield_lp();
+                }
                 // The actual attempt to switch happens on the interrupt exit path
             }
         }
