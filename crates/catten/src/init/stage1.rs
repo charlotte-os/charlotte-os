@@ -1,4 +1,4 @@
-use crate::cpu::isa::lp::ops::{get_lp_id, mask_interrupts, unmask_interrupts};
+use crate::cpu::isa::lp::ops::{get_local_data, get_lp_id, mask_interrupts, unmask_interrupts};
 use crate::cpu::multiprocessor::get_lp_count;
 use crate::cpu::scheduler::threads::reaper::run_reaper;
 use crate::cpu::scheduler::{abort, spawn_thread};
@@ -14,18 +14,21 @@ pub fn create_initial_threads() {
     logln!("Reaper thread spawned with ID = {thread_id}.");
     thread_id = spawn_thread(KERNEL_ASID, initialize_platform);
     logln!("Platform initialization thread spawned with ID = {thread_id}.");
-    for _ in 0..get_lp_count() {
-        thread_id = spawn_thread(KERNEL_ASID, test);
+    #[cfg(feature = "threading_test")]
+    for _ in 0..(get_lp_count() * 3) {
+        thread_id = spawn_thread(KERNEL_ASID, threading_test);
         logln!("Test thread spawned with ID = {thread_id}.");
     }
     unmask_interrupts!();
     logln!("Submitted all initial kernel threads.");
 }
 
-extern "C" fn test() {
+#[cfg(feature = "threading_test")]
+extern "C" fn threading_test() {
     let lp_id = get_lp_id();
+    let tid = get_local_data().local_sched.lock().get_tid().unwrap();
     loop {
-        logln!("Test function executed on LP {}.", lp_id);
+        logln!("Test function executed in thread {} on LP {}.", tid, lp_id);
     }
 }
 
