@@ -22,10 +22,10 @@ pub enum Error {
 }
 
 pub fn submit_ready_thread(tid: ThreadId) -> Result<LpId, Error> {
-    // `add_thread` write-locks the thread table, so the read guard must be gone by then.
+    /* The thread directory is always locked before any scheduler locks to prevent deadlocks. */
+    let mut threads = THREAD_DIRECTORY.write();
     let target = {
-        let mtt_rdlk = THREAD_DIRECTORY.read();
-        let thread = mtt_rdlk.get(tid).map_err(|_| Error::InvalidThread)?;
+        let thread = threads.get(tid).map_err(|_| Error::InvalidThread)?;
         match thread.allowed_lps {
             Some(ref allowed_lps) => get_least_loaded_allowed_lp(allowed_lps)?,
             None => get_least_loaded_lp(),
@@ -33,11 +33,15 @@ pub fn submit_ready_thread(tid: ThreadId) -> Result<LpId, Error> {
     };
     let ldtab_lk = LOCAL_DATA_TABLE.read();
     let mut scheduler = ldtab_lk[&target].local_sched.lock();
-    let was_idle = ldtab_lk[&target].lp.lock().is_idle;
-    scheduler.add_thread(tid).map_err(|_| Error::InvalidThread)?;
+    scheduler.add_thread(tid, &mut threads).map_err(|_| Error::InvalidThread)?;
     let lp_id = scheduler.get_lp_id();
     scheduler.get_thread_timer_tracker_mut().ctx_switch_pending = true;
+    // An LP publishes that it is idle under its scheduler lock, so this cannot miss one about to
+    // halt without having seen the thread just added.
+    let was_idle = ldtab_lk[&target].lp.lock().is_idle;
     drop(scheduler);
+    drop(ldtab_lk);
+    drop(threads);
     if was_idle && lp_id != get_lp_id() {
         let _ = LocalIntCtlr::send_unicast_ipi(lp_id, LAPIC_TIMER_VECTOR);
     }
@@ -69,9 +73,10 @@ pub fn prepare_to_block(tid: ThreadId) -> Result<Arc<waker::Waker>, Error> {
 /// Wake only this registration, and resume on the processor that saved the
 /// context. A remote processor must not run a stack that is still executing.
 pub fn wake_thread(wake: &Arc<waker::Waker>) {
+    /* The thread directory is always locked before any scheduler locks to prevent deadlocks. */
+    let mut threads = THREAD_DIRECTORY.write();
     let ldtab_lk = LOCAL_DATA_TABLE.read();
     let mut scheduler = ldtab_lk[&wake.lp_id].local_sched.lock();
-    let mut threads = THREAD_DIRECTORY.write();
     let Ok(thread) = threads.get_mut(wake.thread_id) else {
         return;
     };
@@ -83,12 +88,15 @@ pub fn wake_thread(wake: &Arc<waker::Waker>) {
         thread.state = ThreadState::Running(wake.lp_id);
     } else {
         thread.state = ThreadState::NeedsLpAssignment;
-        drop(threads);
-        scheduler.add_thread(wake.thread_id).expect("Failed to resume blocked thread");
+        scheduler
+            .add_thread(wake.thread_id, &mut threads)
+            .expect("Failed to resume blocked thread");
     }
     scheduler.get_thread_timer_tracker_mut().ctx_switch_pending = true;
     let was_idle = ldtab_lk[&wake.lp_id].lp.lock().is_idle;
     drop(scheduler);
+    drop(ldtab_lk);
+    drop(threads);
     if was_idle && wake.lp_id != get_lp_id() {
         let _ = LocalIntCtlr::send_unicast_ipi(wake.lp_id, LAPIC_TIMER_VECTOR);
     }
@@ -107,20 +115,33 @@ pub fn block_thread(
 
 pub fn abort_thread(tid: ThreadId) -> Result<ThreadId, Error> {
     let mut td_lk = THREAD_DIRECTORY.write();
-    if let Ok(thread) = td_lk.get_mut(tid) {
+    let thread = td_lk.get_mut(tid).map_err(|_| Error::InvalidThread)?;
+    let running_on =
         match thread.state {
-            ThreadState::Running(lp_id) | ThreadState::Ready(lp_id) => {
+            ThreadState::Ready(lp_id) => {
                 LOCAL_DATA_TABLE.read()[&lp_id].local_sched.lock().remove_thread(tid).expect(
                     "Error removing thread from LP scheduler while aborting its execution.",
                 );
+                None
             }
-            _ => {}
+            // Its LP is executing on its stack, so it stays that LP's current thread until the LP
+            // switches away from it, which also saves its context and releases the stack.
+            ThreadState::Running(lp_id) => Some(lp_id),
+            _ => None,
+        };
+    thread.mark_exited();
+    if let Some(lp_id) = running_on {
+        LOCAL_DATA_TABLE.read()[&lp_id]
+            .local_sched
+            .lock()
+            .get_thread_timer_tracker_mut()
+            .ctx_switch_pending = true;
+        drop(td_lk);
+        if lp_id != get_lp_id() {
+            let _ = LocalIntCtlr::send_unicast_ipi(lp_id, LAPIC_TIMER_VECTOR);
         }
-        td_lk.get_mut(tid).map_err(|_| Error::InvalidThread)?.mark_exited();
-        Ok(tid)
-    } else {
-        Err(Error::InvalidThread)
     }
+    Ok(tid)
 }
 
 pub fn abort_as_threads(asid: AddressSpaceId) {

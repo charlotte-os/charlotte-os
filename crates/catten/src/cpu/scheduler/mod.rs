@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use alloc::sync::Weak;
 use core::hint::unreachable_unchecked;
 
@@ -22,7 +23,7 @@ pub mod threads;
 /// and then execution.
 pub fn spawn_thread(asid: AddressSpaceId, entry_point: extern "C" fn()) -> ThreadId {
     let thread = Thread::new(asid, entry_point);
-    let tid = THREAD_DIRECTORY.write().insert(thread);
+    let tid = THREAD_DIRECTORY.write().insert(Box::new(thread));
     system_scheduler::submit_ready_thread(tid as ThreadId)
         .expect("Error submitting ready thread to system scheduler");
     tid
@@ -35,7 +36,7 @@ pub fn spawn_thread_on_lp(
     lp_id: crate::cpu::isa::lp::LpId,
 ) -> ThreadId {
     let thread = Thread::new_pinned(asid, entry_point, HashSet::from([lp_id]));
-    let tid = THREAD_DIRECTORY.write().insert(thread);
+    let tid = THREAD_DIRECTORY.write().insert(Box::new(thread));
     system_scheduler::submit_ready_thread(tid).expect("Error submitting pinned thread");
     tid
 }
@@ -50,7 +51,12 @@ pub fn spawn_thread_on_lp(
 /// of the ISR at which point all ISRs with the sole exception of double fault and other ISA
 /// specific analogues call `cond_yield_lp` to carry out pending context switches.
 pub fn yield_lp() {
-    get_local_data().local_sched.lock().get_thread_timer_tracker_mut().ctx_switch_pending = true;
+    {
+        let mut lsched = get_local_data().local_sched.lock();
+        let tracker = lsched.get_thread_timer_tracker_mut();
+        tracker.ctx_switch_pending = true;
+        tracker.yield_requested = true;
+    }
     crate::cpu::isa::lp::ops::cond_yield_lp();
 }
 
@@ -116,5 +122,6 @@ pub extern "C" fn resume_thread_time_tracking() {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn iterate_thread_handle() {
-    let _ = get_local_data().local_sched.lock().next();
+    let mut threads = THREAD_DIRECTORY.write();
+    let _ = get_local_data().local_sched.lock().next(&mut threads);
 }

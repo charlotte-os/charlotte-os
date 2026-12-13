@@ -5,4 +5,5 @@
 isr_ipi_doorbell:
     ASYNC_INT_PROLOGUE
     call ih_ipi_doorbell
+    call signal_eoi
     ASYNC_INT_EPILOGUE

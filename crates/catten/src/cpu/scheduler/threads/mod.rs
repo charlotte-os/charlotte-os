@@ -1,9 +1,11 @@
 pub mod reaper;
 pub mod waker;
 
+use alloc::boxed::Box;
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
 use core::mem::offset_of;
+use core::sync::atomic::AtomicBool;
 
 use hashbrown::HashSet;
 use spin::LazyLock;
@@ -18,7 +20,9 @@ use crate::memory::{AddressSpaceId, KERNEL_ASID};
 
 pub static THREAD_DIRECTORY: LazyLock<RwLock<ThreadTable>> =
     LazyLock::new(|| RwLock::new(ThreadTable::new()));
-pub type ThreadTable = IdTable<Thread>;
+/// Threads are boxed so that `switch_ctx` can use their saved stack pointers after the directory
+/// lock is released, even if another LP grows the table in the meantime.
+pub type ThreadTable = IdTable<Box<Thread>>;
 pub type ThreadId = usize;
 
 pub type ThreadCount = usize;
@@ -38,6 +42,9 @@ pub struct Thread {
     pub asid: AddressSpaceId,
     pub state: ThreadState,
     pub allowed_lps: Option<HashSet<LpId>>,
+    /// Set while an LP may be executing on this thread's kernel stack. `switch_ctx` clears it only
+    /// after it has moved onto the next stack, so exited threads are not reclaimed before then.
+    pub stack_in_use: AtomicBool,
     exit_observers: spin::Mutex<Vec<Weak<dyn Observer>>>,
 }
 
@@ -56,6 +63,7 @@ impl Thread {
             asid,
             state: ThreadState::NeedsLpAssignment,
             allowed_lps: None,
+            stack_in_use: AtomicBool::new(false),
             exit_observers: spin::Mutex::new(Vec::new()),
         }
     }

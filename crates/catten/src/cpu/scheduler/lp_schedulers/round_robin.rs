@@ -2,7 +2,13 @@ use alloc::collections::vec_deque::VecDeque;
 
 use crate::cpu::isa::lp::LpId;
 use crate::cpu::scheduler::lp_schedulers::{Error, LpScheduler, ThreadTimeTracker};
-use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, ThreadCount, ThreadId, ThreadState};
+use crate::cpu::scheduler::threads::{
+    THREAD_DIRECTORY,
+    ThreadCount,
+    ThreadId,
+    ThreadState,
+    ThreadTable,
+};
 use crate::klib::time::duration::ExtDuration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,8 +72,7 @@ impl LpScheduler for RoundRobin {
         &mut self.thread_time_tracker
     }
 
-    fn next(&mut self) -> Result<ThreadId, Error> {
-        let mut threads = THREAD_DIRECTORY.write();
+    fn next(&mut self, threads: &mut ThreadTable) -> Result<ThreadId, Error> {
         let previous = self.current_handle;
         let previous_is_runnable = previous.is_some_and(|handle| {
             threads
@@ -92,22 +97,17 @@ impl LpScheduler for RoundRobin {
         Ok(next.0)
     }
 
-    fn add_thread(&mut self, tid: ThreadId) -> Result<(), Error> {
-        let thread_already_assigned = {
-            let tt_guard = THREAD_DIRECTORY.read();
-            matches!(
-                tt_guard.get(tid).as_ref().unwrap().state,
-                ThreadState::Running(_) | ThreadState::Ready(_)
-            )
-        };
+    fn add_thread(&mut self, tid: ThreadId, threads: &mut ThreadTable) -> Result<(), Error> {
+        let thread = threads.get_mut(tid).unwrap();
+        let thread_already_assigned =
+            matches!(thread.state, ThreadState::Running(_) | ThreadState::Ready(_));
 
         if thread_already_assigned {
             Err(Error::ThreadAlreadyAssignedToLp)
         } else {
             let new_handle = ThreadHandle(tid);
             self.run_queue.push_back(new_handle);
-            THREAD_DIRECTORY.write().get_mut(tid).as_mut().unwrap().state =
-                ThreadState::Ready(self.lp_id);
+            thread.state = ThreadState::Ready(self.lp_id);
             Ok(())
         }
     }

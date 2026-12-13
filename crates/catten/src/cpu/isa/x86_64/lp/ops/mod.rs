@@ -103,6 +103,7 @@ pub fn get_lic_id() -> u32 {
 }
 
 use core::arch::{asm, naked_asm};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use super::LpId;
 use crate::cpu::isa::constants::*;
@@ -119,7 +120,7 @@ pub fn get_lp_id() -> LpId {
     unsafe { msrs::read(TSC_AUX) as LpId }
 }
 
-use crate::cpu::scheduler::threads::{THREAD_DIRECTORY, ThreadTable};
+use crate::cpu::scheduler::threads::THREAD_DIRECTORY;
 use crate::memory::VirtualAddress;
 
 #[inline]
@@ -150,16 +151,20 @@ pub extern "C" fn set_lp_local_base(base: VirtualAddress) {
 pub extern "C" fn cond_yield_lp() {
     let interrupts_were_enabled = get_int_state();
     mask_interrupts!();
-    loop {
-        // No scheduler/table guard may survive a switch or the idle instruction.
-        let mut idle = false;
-        let switch_params = get_ctx_switch_params(&mut idle);
-        if let Some((current, next)) = switch_params {
-            switch_ctx(current.cast::<u64>(), next.cast::<u64>());
-        } else if !idle {
-            break;
-        } else {
-            await_interrupt!()
+    // An interrupt that ends the idle wait below returns into that wait, which runs the scheduler
+    // again itself. Scheduling from the interrupt would nest a new wait on every interrupt.
+    if !get_local_data().lp.lock().is_idle {
+        loop {
+            // No scheduler/table guard may survive a switch or the idle instruction.
+            let mut idle = false;
+            let switch_params = get_ctx_switch_params(&mut idle);
+            if let Some((current, next, current_stack_in_use)) = switch_params {
+                switch_ctx(current.cast::<u64>(), next.cast::<u64>(), current_stack_in_use);
+            } else if !idle {
+                break;
+            } else {
+                await_next_interrupt();
+            }
         }
     }
     if interrupts_were_enabled {
@@ -167,46 +172,65 @@ pub extern "C" fn cond_yield_lp() {
     }
 }
 
-fn get_ctx_switch_params(idle: &mut bool) -> Option<(*mut VirtualAddress, *const VirtualAddress)> {
+/// Halts until an interrupt has been handled. Interrupts must be masked on entry so that a wakeup
+/// sent after this LP published `is_idle` stays pending until `hlt` instead of being lost.
+fn await_next_interrupt() {
+    unsafe {
+        asm!("sti", "hlt", "cli", options(nomem, nostack));
+    }
+    get_local_data().lp.lock().is_idle = false;
+}
+
+type CtxSwitchParams = (*mut VirtualAddress, *const VirtualAddress, *const AtomicBool);
+
+fn get_ctx_switch_params(idle: &mut bool) -> Option<CtxSwitchParams> {
+    /* The thread directory is always locked before any scheduler locks to prevent deadlocks. */
+    let mut threads = THREAD_DIRECTORY.write();
     let mut lsched = get_local_data().local_sched.lock();
     if !lsched.get_thread_timer_tracker_mut().ctx_switch_pending {
         None
     } else {
         let current = lsched.get_tid();
-        match lsched.next() {
+        if current.is_none() && !lsched.get_thread_time_tracker().yield_requested {
+            // This is the LP's boot context, which cannot be saved, so a preemption waits for
+            // its explicit yield.
+            return None;
+        }
+        match lsched.next(&mut threads) {
             Ok(next) => {
-                lsched.get_thread_timer_tracker_mut().ctx_switch_pending = false;
+                // Every dispatch, including keeping the current thread, starts a fresh quantum.
+                let tracker = lsched.get_thread_timer_tracker_mut();
+                let quantum = tracker.quantum;
+                unsafe { tracker.reset_and_track(quantum, LpTimer::now()) };
                 if current == Some(next) {
                     // Next thread is the same as the current one
                     *idle = false;
                     None
                 } else {
                     // Next thread is different from the current one, so we need to perform a
-                    // context switch
-                    let saved_stack = current.map_or(core::ptr::null_mut(), |tid| {
-                        &raw mut THREAD_DIRECTORY
-                            .write()
-                            .get_mut(tid)
-                            .unwrap()
-                            .context
-                            .kernel_stack_buf
-                            .curr_sp
-                    });
-                    let next_stack = &raw const THREAD_DIRECTORY
-                        .write()
-                        .get(next)
-                        .unwrap()
-                        .context
-                        .kernel_stack_buf
-                        .curr_sp;
+                    // context switch. Both threads stay marked as using their stacks until
+                    // `switch_ctx` is done with the outgoing one, so neither can be reclaimed.
+                    let (saved_stack, saved_stack_in_use) =
+                        current.map_or((core::ptr::null_mut(), core::ptr::null()), |tid| {
+                            let thread = threads.get_mut(tid).unwrap();
+                            (
+                                &raw mut thread.context.kernel_stack_buf.curr_sp,
+                                &raw const thread.stack_in_use,
+                            )
+                        });
+                    let next_thread = threads.get(next).unwrap();
+                    next_thread.stack_in_use.store(true, Ordering::Release);
+                    let next_stack = &raw const next_thread.context.kernel_stack_buf.curr_sp;
                     *idle = false;
-                    Some((saved_stack, next_stack))
+                    Some((saved_stack, next_stack, saved_stack_in_use))
                 }
             }
             Err(_) => {
                 // No next thread is available, so the current processor will enter the idle state
-                // and wait for interrupts
-                unsafe { lsched.get_thread_timer_tracker_mut().stop_and_update(LpTimer::now()) };
+                // and wait for interrupts. Publishing that under the scheduler lock ensures that
+                // anyone adding a thread here afterwards sees it and sends a wakeup IPI.
+                lsched.get_thread_timer_tracker_mut().stop_tracking(LpTimer::now());
+                get_local_data().lp.lock().is_idle = true;
                 *idle = true;
                 None
             }
@@ -216,7 +240,11 @@ fn get_ctx_switch_params(idle: &mut bool) -> Option<(*mut VirtualAddress, *const
 
 #[unsafe(no_mangle)]
 #[unsafe(naked)]
-pub extern "C" fn switch_ctx(curr_rsp0_ptr: *mut u64, next_rsp0_ptr: *const u64) {
+pub extern "C" fn switch_ctx(
+    curr_rsp0_ptr: *mut u64,
+    next_rsp0_ptr: *const u64,
+    curr_stack_in_use: *const AtomicBool,
+) {
     naked_asm!(
         // if `curr_rsp0_ptr` is null, then we are yielding from a non-thread context (e.g., the initial kernel thread context after boot) and thus we don't need to save the current context
         "cmp rdi, 0",
@@ -236,6 +264,11 @@ pub extern "C" fn switch_ctx(curr_rsp0_ptr: *mut u64, next_rsp0_ptr: *const u64)
         "skip_save:",
         // load the stack pointer from the next thread context
         "mov rsp, [rsi]",
+        // the previous stack is no longer in use so its thread may now be reclaimed if it exited
+        "test rdx, rdx",
+        "jz 2f",
+        "mov byte ptr [rdx], 0",
+        "2:",
         // restore caller-saved registers
         "pop rax",
         "mov cr3, rax",

@@ -18,7 +18,6 @@ use crate::cpu::isa::lp::ops::{get_local_data, get_lp_id};
 use crate::cpu::isa::memory::tlb;
 use crate::cpu::multiprocessor::get_lp_count;
 use crate::cpu::multiprocessor::local::LOCAL_DATA_TABLE;
-use crate::cpu::scheduler::yield_lp;
 use crate::memory::linear::VirtualAddress;
 use crate::memory::{AddressSpaceId, KERNEL_ASID, get_current_asid};
 pub enum Error {
@@ -76,11 +75,13 @@ impl IpiRpc {
                 }
             }
             IpiRpc::Wakeup => {
-                if get_local_data().lp.lock().is_idle {
-                    get_local_data().lp.lock().is_idle = false;
-                    yield_lp();
-                }
-                // The actual attempt to switch happens on the interrupt exit path
+                // The switch happens on the interrupt exit path, or in the idle loop if this LP
+                // was idle.
+                get_local_data()
+                    .local_sched
+                    .lock()
+                    .get_thread_timer_tracker_mut()
+                    .ctx_switch_pending = true;
             }
         }
     }

@@ -14,7 +14,10 @@ fn reap_exited_threads() {
     let mut rm_list = Vec::new();
     for (idx, elem) in thread_table.iter().enumerate() {
         if let Some(thread) = elem {
-            if let crate::cpu::scheduler::threads::ThreadState::Exited = thread.state {
+            // An LP keeps running on an exited thread's stack until it switches away from it.
+            if let crate::cpu::scheduler::threads::ThreadState::Exited = thread.state
+                && !thread.stack_in_use.load(core::sync::atomic::Ordering::Acquire)
+            {
                 rm_list.push(idx);
             }
         }
