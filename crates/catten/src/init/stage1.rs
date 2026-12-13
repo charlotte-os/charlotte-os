@@ -3,6 +3,7 @@ use crate::cpu::multiprocessor::get_lp_count;
 use crate::cpu::scheduler::threads::reaper::run_reaper;
 use crate::cpu::scheduler::{abort, spawn_thread};
 use crate::device_management::drivers::busses::pci_express::topology::PCIE_TOPOLOGY;
+use crate::device_management::drivers::endpoints::input_ctlr::i8042::I8042;
 use crate::environment::acpi::aml::ospm::osc::pcie::negotiate_pci_osc;
 use crate::log::logln;
 use crate::memory::KERNEL_ASID;
@@ -53,6 +54,10 @@ extern "C" fn initialize_platform() {
     }
     logln!("{}", (*PCIE_TOPOLOGY));
     negotiate_pci_osc();
+    logln!("Attempting to initialize i8042 compatible interface.");
+    let ps2 = I8042::try_new()
+        .unwrap_or_else(|status| panic!("Failed to initialize PS/2 controller: {:?}", status));
+    logln!("i8042 compatible interface initialized successfully.");
     logln!("Platform initialization complete.");
     abort();
 }

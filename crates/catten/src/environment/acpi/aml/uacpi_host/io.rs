@@ -3,6 +3,8 @@
 use uacpi_wrapper::*;
 
 use super::c_alloc::{allocate_object, free_object};
+#[cfg(target_arch = "x86_64")]
+use crate::cpu::isa::io::IoPortAddr;
 
 #[derive(Debug, Clone, Copy)]
 struct IoRegion {
@@ -82,7 +84,7 @@ macro_rules! io_accessors {
             };
             #[cfg(target_arch = "x86_64")]
             {
-                unsafe { out_value.write(crate::cpu::isa::io::$in(port)) };
+                unsafe { out_value.write(IoPortAddr::new(port).$in()) };
                 UACPI_STATUS_OK
             }
             #[cfg(not(target_arch = "x86_64"))]
@@ -107,7 +109,7 @@ macro_rules! io_accessors {
             };
             #[cfg(target_arch = "x86_64")]
             {
-                crate::cpu::isa::io::$out(port, in_value);
+                unsafe { IoPortAddr::new(port).$out(in_value) };
                 UACPI_STATUS_OK
             }
             #[cfg(not(target_arch = "x86_64"))]

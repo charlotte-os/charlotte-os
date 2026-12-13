@@ -3,8 +3,8 @@
 //! This is the driver for the I8042 PS/2 Controller.
 //! This uses interrupts for I/O so make sure these are handled.
 
-use crate::cpu::isa::interface::io::{IReg8Ifce, OReg8Ifce};
-use crate::cpu::isa::io::IoReg8;
+use crate::cpu::isa::io::IoPortAddr;
+use crate::log::logln;
 
 // I/O Ports.
 const DATA_PORT: u16 = 0x60;
@@ -39,10 +39,11 @@ const MOUSE_ENABLE_REPORTING: u8 = 0xf4;
 const MOUSE_DISABLE_REPORTING: u8 = 0xf5;
 
 pub struct I8042 {
-    data: IoReg8,
-    status: IoReg8,
+    data: IoPortAddr,
+    status: IoPortAddr,
 }
 
+#[derive(Debug)]
 pub struct Ps2Status {
     pub keyboard_ok: bool,
     pub mouse_ok: bool,
@@ -50,32 +51,32 @@ pub struct Ps2Status {
 
 impl I8042 {
     fn wait_input_empty(&self) {
-        unsafe { while self.status.read() & STATUS_INPUT_BUFFER != 0 {} }
+        unsafe { while self.status.in8() & STATUS_INPUT_BUFFER != 0 {} }
     }
 
     fn wait_output_full(&self) {
-        unsafe { while self.status.read() & STATUS_OUTPUT_BUFFER == 0 {} }
+        unsafe { while self.status.in8() & STATUS_OUTPUT_BUFFER == 0 {} }
     }
 
     unsafe fn send_keyboard_command(&self, cmd: u8) -> bool {
         unsafe {
             self.wait_input_empty();
-            self.data.write(cmd);
+            self.data.out8(cmd);
             self.wait_output_full();
-            return self.data.read() == CMD_ACK;
+            return self.data.in8() == CMD_ACK;
         }
     }
 
     unsafe fn send_mouse_command(&self, cmd: u8) -> bool {
         unsafe {
             self.wait_input_empty();
-            self.status.write(0xd4);
+            self.status.out8(0xd4);
 
             self.wait_input_empty();
-            self.data.write(cmd);
+            self.data.out8(cmd);
 
             self.wait_output_full();
-            return self.data.read() == CMD_ACK;
+            return self.data.in8() == CMD_ACK;
         }
     }
 
@@ -91,26 +92,26 @@ impl I8042 {
         };
 
         let driver = I8042 {
-            data: IoReg8::IoPort(DATA_PORT),
-            status: IoReg8::IoPort(STATUS_PORT),
+            data: IoPortAddr::new(DATA_PORT),
+            status: IoPortAddr::new(STATUS_PORT),
         };
 
         unsafe {
             // Disable first.
             driver.wait_input_empty();
-            driver.status.write(CMD_DISABLE_KBD);
+            driver.status.out8(CMD_DISABLE_KBD);
             driver.wait_input_empty();
-            driver.status.write(CMD_DISABLE_MOUSE);
+            driver.status.out8(CMD_DISABLE_MOUSE);
 
             // Flush.
-            while driver.status.read() & STATUS_OUTPUT_BUFFER != 0 {
-                let _nothing = driver.data.read();
+            while driver.status.in8() & STATUS_OUTPUT_BUFFER != 0 {
+                let _nothing = driver.data.in8();
             }
 
             driver.wait_input_empty();
-            driver.status.write(CMD_CONTROLLER_TEST);
+            driver.status.out8(CMD_CONTROLLER_TEST);
             driver.wait_output_full();
-            if driver.data.read() != CONTROLLER_TEST_OK {
+            if driver.data.in8() != CONTROLLER_TEST_OK {
                 return Err(Ps2Status {
                     keyboard_ok: false,
                     mouse_ok: false,
@@ -119,36 +120,37 @@ impl I8042 {
 
             // Read CCB.
             driver.wait_input_empty();
-            driver.status.write(0x20);
+            driver.status.out8(0x20);
             driver.wait_output_full();
-            let mut ccb = driver.data.read();
+            let mut ccb = driver.data.in8();
 
             // CCB Disable interrupts and disable translation.
             ccb &= !0b01000011;
 
             // Write CCB.
             driver.wait_input_empty();
-            driver.status.write(0x60);
+            driver.status.out8(0x60);
             driver.wait_input_empty();
-            driver.data.write(ccb);
+            driver.data.out8(ccb);
 
             driver.wait_input_empty();
-            driver.status.write(CMD_KBD_INTERFACE_TEST);
+            driver.status.out8(CMD_KBD_INTERFACE_TEST);
             driver.wait_output_full();
-            if driver.data.read() != INTERFACE_TEST_OK {
-                // Test failed. TODO: Add something here.
+            if driver.data.in8() != INTERFACE_TEST_OK {
+                logln!("Keyboard interface test failed.");
             }
 
             driver.wait_input_empty();
-            driver.status.write(CMD_MOUSE_INTERFACE_TEST);
+            driver.status.out8(CMD_MOUSE_INTERFACE_TEST);
             driver.wait_output_full();
-            if driver.data.read() != INTERFACE_TEST_OK {
+            if driver.data.in8() != INTERFACE_TEST_OK {
                 // Mouse port interface failed. TODO: Same here.
+                logln!("Mouse interface test failed.");
             }
 
             // Keyboard.
             driver.wait_input_empty();
-            driver.status.write(CMD_ENABLE_KBD);
+            driver.status.out8(CMD_ENABLE_KBD);
             if driver.send_keyboard_command(KBD_RESET) {
                 if driver.send_keyboard_command(KBD_ENABLE_SCANNING) {
                     status.keyboard_ok = true;
@@ -157,15 +159,15 @@ impl I8042 {
 
             // Mouse.
             driver.wait_input_empty();
-            driver.status.write(CMD_ENABLE_MOUSE);
+            driver.status.out8(CMD_ENABLE_MOUSE);
             if driver.send_mouse_command(MOUSE_ENABLE_REPORTING) {
                 status.mouse_ok = true;
             }
 
             driver.wait_input_empty();
-            driver.status.write(0x20); // CCB
+            driver.status.out8(0x20); // CCB
             driver.wait_output_full();
-            let mut final_ccb = driver.data.read();
+            let mut final_ccb = driver.data.in8();
 
             if status.keyboard_ok {
                 final_ccb |= 0b00000001;
@@ -175,9 +177,9 @@ impl I8042 {
             }
 
             driver.wait_input_empty();
-            driver.status.write(0x60);
+            driver.status.out8(0x60);
             driver.wait_input_empty();
-            driver.data.write(final_ccb);
+            driver.data.out8(final_ccb);
         }
 
         if status.keyboard_ok && status.mouse_ok {
