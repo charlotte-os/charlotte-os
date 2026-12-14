@@ -87,6 +87,14 @@ PC and Server:
 
 ## Contributing
 
+### Writing a release image to USB
+
+Run `just write-usb /dev/sdX` with the USB disk's whole-device path. This builds a
+fresh x86-64 release image from the current checkout and overwrites the disk using
+`dd`, showing transfer progress in the console and flushing writes before returning.
+Unmount all filesystems on the disk first. An architecture and Cargo features can
+also be supplied, for example `just write-usb /dev/sdX aarch64`.
+
 ### Continuous integration
 
 The **Build OS images** GitHub Actions workflow attempts debug and release builds

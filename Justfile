@@ -57,6 +57,28 @@ create-image arch="x86_64" profile="debug" features="": (build-catten arch profi
     sudo cp "./limine-binary/$bootloader" "$mount_dir/EFI/BOOT/$bootloader"
     sudo cp "./target/{{ if arch == "x86_64" { "x86_64-unknown-none-catten" } else if arch == "aarch64" { "aarch64-unknown-none-catten" } else if arch == "riscv64" { "riscv64gc-unknown-none-catten" } else { arch + "-unknown-none" } }}/{{profile}}/catten" ./limine.conf "$mount_dir"
 
+# Build and write a fresh release image to a whole USB disk, with console progress.
+write-usb device arch="x86_64" features="": (create-image arch "release" features)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    device={{quote(device)}}
+    image_path={{quote(image_dir / ("charlotte-" + arch + "-release.img"))}}
+    if [[ ! -b "$device" ]]; then
+        printf 'Not a block device: %s\n' "$device" >&2
+        exit 1
+    fi
+    if [[ "$(lsblk --nodeps --noheadings --output TYPE -- "$device")" != "disk" ]]; then
+        printf 'Specify a whole USB disk, not a partition: %s\n' "$device" >&2
+        exit 1
+    fi
+    mountpoints=$(lsblk --noheadings --output MOUNTPOINTS -- "$device")
+    if [[ -n "${mountpoints//[[:space:]]/}" ]]; then
+        printf 'Unmount all filesystems on %s before writing the image.\n' "$device" >&2
+        exit 1
+    fi
+    sudo dd if="$image_path" of="$device" bs=4M status=progress conv=fsync
+    printf 'Wrote %s to %s.\n' "$image_path" "$device"
+
 vm_memory := "256M"
 vm_num_lps := "20"
 usb_image_path := "./test_data/disk_images/test-usb.img"
