@@ -1,14 +1,14 @@
 //! # Early Log Console Backend for x86-64
 //!
-//! COM1 sits at I/O port `0x3f8` on every machine that traces its lineage to the PC/AT, which is
-//! every x86-64 machine and every x86-64 emulator. No enumeration is needed to find it, so it is
-//! reachable from the kernel's first instruction.
+//! The legacy COM1–COM4 UARTs have conventional I/O port addresses, so they can be probed without
+//! enumeration from the kernel's first instruction. Log bytes are sent to every port that answers
+//! the loopback test; machines without legacy UARTs simply have no serial output here.
 
 use core::arch::asm;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicU8, Ordering};
 
-/// COM1's base I/O port.
-const COM1: u16 = 0x3f8;
+/// Conventional base I/O ports for COM1, COM2, COM3 and COM4, in that order.
+const COM_PORTS: [u16; 4] = [0x3f8, 0x2f8, 0x3e8, 0x2e8];
 
 /* Register offsets from the base port. The first two change meaning when DLAB is set in the line
  * control register, at which point they address the two halves of the baud rate divisor. */
@@ -43,8 +43,8 @@ const PRESENCE_TEST_BYTE: u8 = 0xae;
 /// large enough that a real UART at the slowest sane baud rate will always win the race.
 const POLL_LIMIT: u32 = 100_000;
 
-/// Whether COM1 answered the loopback test, and so whether writing to it is worth anything.
-static PRESENT: AtomicBool = AtomicBool::new(false);
+/// One bit per entry in `COM_PORTS`, set if that UART answered the loopback test.
+static PRESENT: AtomicU8 = AtomicU8::new(0);
 
 #[inline]
 unsafe fn outb(port: u16, value: u8) {
@@ -73,39 +73,45 @@ unsafe fn inb(port: u16) -> u8 {
 }
 
 pub(super) fn init() {
-    unsafe {
-        outb(COM1 + INT_ENABLE, 0x00);
-        outb(COM1 + LINE_CTRL, LCR_DLAB);
-        // Divisor one over the 115200 Hz base clock, so 115200 baud.
-        outb(COM1 + DATA, 0x01);
-        outb(COM1 + INT_ENABLE, 0x00);
-        outb(COM1 + LINE_CTRL, LCR_8N1);
-        outb(COM1 + FIFO_CTRL, FCR_ENABLE_CLEAR);
-    }
+    let mut present = 0;
+    for (index, base) in COM_PORTS.into_iter().enumerate() {
+        unsafe {
+            outb(base + INT_ENABLE, 0x00);
+            outb(base + LINE_CTRL, LCR_DLAB);
+            // Divisor one over the 115200 Hz base clock, so 115200 baud.
+            outb(base + DATA, 0x01);
+            outb(base + INT_ENABLE, 0x00);
+            outb(base + LINE_CTRL, LCR_8N1);
+            outb(base + FIFO_CTRL, FCR_ENABLE_CLEAR);
+        }
 
-    PRESENT.store(is_present(), Ordering::Relaxed);
+        if is_present(base) {
+            present |= 1 << index;
+        }
 
-    // SAFETY: plain port I/O. Leaving the port in its normal, non-looped state is worth doing even
-    // when the test failed, since a port that is merely late is better left configured than looped.
-    unsafe {
-        outb(COM1 + MODEM_CTRL, MCR_DTR_RTS);
+        // SAFETY: plain port I/O. Leave the port in its normal, non-looped state even when the
+        // test failed, since a port that is merely late is better left configured than looped.
+        unsafe {
+            outb(base + MODEM_CTRL, MCR_DTR_RTS);
+        }
     }
+    PRESENT.store(present, Ordering::Relaxed);
 }
 
-/// Reports whether a UART answers at COM1, by looping the transmitter back to the receiver and
+/// Reports whether a UART answers at `base`, by looping the transmitter back to the receiver and
 /// seeing whether a byte survives the round trip.
 ///
-/// A board with no UART at `0x3f8` usually floats the bus and reads back `0xff`, but some chipsets
+/// An address with no UART usually floats the bus and reads back `0xff`, but some chipsets
 /// answer `0x00` instead, and that pattern would otherwise make every log byte burn the full poll
 /// budget waiting on a transmitter that does not exist.
-fn is_present() -> bool {
+fn is_present(base: u16) -> bool {
     unsafe {
-        outb(COM1 + MODEM_CTRL, MCR_LOOPBACK);
-        outb(COM1 + DATA, PRESENCE_TEST_BYTE);
+        outb(base + MODEM_CTRL, MCR_LOOPBACK);
+        outb(base + DATA, PRESENCE_TEST_BYTE);
 
         for _ in 0..POLL_LIMIT {
-            if inb(COM1 + LINE_STATUS) & LSR_DATA_READY != 0 {
-                return inb(COM1 + DATA) == PRESENCE_TEST_BYTE;
+            if inb(base + LINE_STATUS) & LSR_DATA_READY != 0 {
+                return inb(base + DATA) == PRESENCE_TEST_BYTE;
             }
             core::hint::spin_loop();
         }
@@ -115,17 +121,20 @@ fn is_present() -> bool {
 }
 
 pub(super) fn write_byte(byte: u8) {
-    if !PRESENT.load(Ordering::Relaxed) {
-        return;
-    }
+    let present = PRESENT.load(Ordering::Relaxed);
+    for (index, base) in COM_PORTS.into_iter().enumerate() {
+        if present & (1 << index) == 0 {
+            continue;
+        }
 
-    unsafe {
-        for _ in 0..POLL_LIMIT {
-            if inb(COM1 + LINE_STATUS) & LSR_THR_EMPTY != 0 {
-                outb(COM1 + DATA, byte);
-                return;
+        unsafe {
+            for _ in 0..POLL_LIMIT {
+                if inb(base + LINE_STATUS) & LSR_THR_EMPTY != 0 {
+                    outb(base + DATA, byte);
+                    break;
+                }
+                core::hint::spin_loop();
             }
-            core::hint::spin_loop();
         }
     }
 }

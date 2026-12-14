@@ -7,18 +7,18 @@
 //! window in which a boot most often goes wrong.
 //!
 //! This module fills that window with a character device that needs no memory beyond the few
-//! bytes of state below and no configuration beyond a fixed address the platform has guaranteed
-//! since before the kernel was loaded:
+//! bytes of state below, using conventional device addresses or the firmware's console service:
 //!
-//! - **x86-64** writes to COM1 at I/O port `0x3f8`, the location the PC/AT fixed in 1984.
+//! - **x86-64** probes COM1–COM4 at I/O ports `0x3f8`, `0x2f8`, `0x3e8` and `0x2e8`, and writes to
+//!   every UART that passes its loopback test.
 //! - **AArch64** writes to the PL011 the `virt` machine and the SBSA platforms place at physical
 //!   `0x0900_0000`, reached through the bootloader's higher half direct map.
 //! - **RISC-V** hands each byte to the SEE through an `ecall`, so the console follows whatever the
 //!   firmware already decided it was.
 //!
-//! All three are the port QEMU exposes as its first serial device, so pointing `-serial` at a
-//! chardev with a `logfile=` is enough to land the whole kernel log in a file on the host. See the
-//! `qemu-run-*` recipes in the `Justfile`.
+//! Each backend includes the port QEMU exposes as its first serial device, so pointing `-serial` at
+//! a chardev with a `logfile=` is enough to land the whole kernel log in a file on the host. See
+//! the `qemu-run-*` recipes in the `Justfile`.
 //!
 //! The [`log!`](crate::log) and [`logln!`](crate::logln) macros keep writing here after the
 //! framebuffer terminal comes up, so the transcript in that file is the complete log rather than

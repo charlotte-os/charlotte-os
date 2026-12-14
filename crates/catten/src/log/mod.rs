@@ -5,8 +5,8 @@
 //! functionality and use an actual kernel log that will reside in memory and be
 //! stored in a file.
 //!
-//! There are two sinks behind the macros. The [early console](early) is a polled serial device at
-//! a fixed, architecture-defined address; it needs neither the heap nor a framebuffer, so it is
+//! There are two sinks behind the macros. The [early console](early) uses the architecture's serial
+//! devices or firmware console; it needs neither the heap nor a framebuffer, so it is
 //! available from the kernel's first statement and it is what [`early_log!`] and [`early_logln!`]
 //! write to. The [framebuffer terminal](flanterm) is what a user of the machine actually reads,
 //! but Flanterm allocates, so it cannot be touched until the heap is up.
