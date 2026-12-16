@@ -4,3 +4,4 @@ os-images/
 logs/
 .continue/mcpServers/new-mcp-server.yaml
 .codex
+Cargo.lock
