@@ -72,32 +72,7 @@ impl InterruptSource {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub enum InterruptTarget {
-    Processor {
-        lp_id: LpId,
-        discriminator: IntSrcDscr,
-    },
-    Remapper,
-}
-
-#[derive(Debug)]
-pub struct InterruptRouter {
-    routes: HashMap<InterruptSource, InterruptTarget>,
-}
-
-impl InterruptRouter {
-    pub fn create_ext_int_route(
-        &mut self,
-        source: InterruptSource,
-        handler: InterruptHandler,
-    ) -> Result<InterruptTarget, Error> {
-        /* Install the interrupt handler with a suitable target */
-        let ih_map_lock = DYN_IH_MAP.write();
-        let target = ih_map_lock.find_available_target().ok_or(Error::InterruptVectorsExhausted)?;
-        todo!("Install the handler.");
-        todo!(
-            "Install the target to the source. Create any necessary remapping entries if \
-             interrupt remapping is enabled."
-        );
-    }
+pub struct InterruptTarget {
+    pub lp_id: LpId,
+    pub discriminator: IntSrcDscr,
 }

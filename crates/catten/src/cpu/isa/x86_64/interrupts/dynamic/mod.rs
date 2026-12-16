@@ -110,7 +110,7 @@ impl DynIhMap {
         let table = self.map_table.get(lp as usize)?;
         (DYN_VEC_START_OFFSET..DYN_VEC_START_OFFSET + DYN_VECS_PER_LP)
             .find(|&vector| table.get(vector).is_none())
-            .map(|discriminator| InterruptTarget::Processor {
+            .map(|discriminator| InterruptTarget {
                 lp_id: lp,
                 discriminator,
             })
@@ -167,7 +167,7 @@ impl DynIhMapIfce for DynIhMap {
         let lp_table = &self.map_table[lp_idx];
         for i in DYN_VEC_START_OFFSET..(DYN_VEC_START_OFFSET + DYN_VECS_PER_LP) {
             if lp_table.get(i).is_none() {
-                return Some(InterruptTarget::Processor {
+                return Some(InterruptTarget {
                     lp_id: lp_idx as LpId,
                     discriminator: i,
                 });

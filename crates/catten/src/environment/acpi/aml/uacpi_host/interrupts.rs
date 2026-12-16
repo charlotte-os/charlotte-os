@@ -105,7 +105,7 @@ mod platform {
             return UACPI_STATUS_ALREADY_EXISTS;
         }
         let mut vectors = DYN_IH_MAP.write();
-        let Some(InterruptTarget::Processor {
+        let Some(InterruptTarget {
             discriminator: vector,
             ..
         }) = vectors.find_available_target_on_lp(0)
