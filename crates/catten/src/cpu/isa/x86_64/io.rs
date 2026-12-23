@@ -1,3 +1,6 @@
+use core::fmt::LowerHex;
+
+#[derive(Debug, Clone, Copy)]
 pub struct IoPortAddr(u16);
 
 impl IoPortAddr {
@@ -51,5 +54,11 @@ impl IoPortAddr {
         unsafe {
             core::arch::asm!("out dx, eax", in("dx") self.0, in("eax") val);
         }
+    }
+}
+
+impl LowerHex for IoPortAddr {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{:x}", self.0)
     }
 }

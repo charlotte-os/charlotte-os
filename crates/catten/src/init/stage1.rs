@@ -54,10 +54,6 @@ extern "C" fn initialize_platform() {
     }
     logln!("{}", (*PCIE_TOPOLOGY));
     negotiate_pci_osc();
-    logln!("Attempting to initialize i8042 compatible interface.");
-    let ps2 = I8042::try_new()
-        .unwrap_or_else(|status| panic!("Failed to initialize PS/2 controller: {:?}", status));
-    logln!("i8042 compatible interface initialized successfully.");
     logln!("Platform initialization complete.");
     abort();
 }
@@ -93,7 +89,7 @@ extern "C" fn ps2_kb_status_print(
         use core::ffi::CStr;
 
         logln!(
-            "unable to retrieve PS/2 keyboard resources: {}",
+            "Unable to retrieve PS/2 keyboard resources: {}",
             (unsafe {
                 CStr::from_ptr(uacpi_wrapper::uacpi_status_to_string(ret))
                     .to_str()
@@ -102,7 +98,7 @@ extern "C" fn ps2_kb_status_print(
         );
         return uacpi_wrapper::UACPI_ITERATION_DECISION_NEXT_PEER;
     } else {
-        logln!("Successfully retrieved PS/2 keyboard resources from ACPI.");
+        logln!("Successfully retrieved PS/2 keyboard resources from the ACPI namespace.");
     }
     uacpi_wrapper::UACPI_ITERATION_DECISION_CONTINUE
 }
