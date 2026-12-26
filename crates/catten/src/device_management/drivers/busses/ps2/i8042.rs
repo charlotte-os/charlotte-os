@@ -154,3 +154,8 @@ impl I8042 {
         self
     }
 }
+
+struct Driver {
+    ns_path: String,
+    devices: Vec<I8042>,
+}

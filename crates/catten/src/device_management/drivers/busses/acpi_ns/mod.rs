@@ -1,0 +1,4 @@
+//! The ACPI Namespace pseudo-bus driver
+//!
+//! This driver provides a bus like interface for enumerating devices from the ACPI namespace.
+//! It also provides abstractions for calling control methods on those devices.
