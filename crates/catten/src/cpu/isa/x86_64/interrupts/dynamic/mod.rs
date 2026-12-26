@@ -12,7 +12,7 @@ use crate::cpu::isa::lp::ops::get_lp_id;
 use crate::cpu::isa::lp::{IntSrcDscr, LpId};
 use crate::cpu::multiprocessor::get_lp_count;
 use crate::cpu::multiprocessor::spin::rwlock::RwLock;
-use crate::device_management::interrupt_routing::{InterruptHandler, InterruptTarget};
+use crate::device_manager::interrupt_routing::{InterruptHandler, InterruptTarget};
 use crate::klib::collections::boxed_slice::make_boxed_slice;
 
 /// The instance of the dynamic interrupt handler matrix

@@ -2,8 +2,8 @@ use crate::cpu::isa::lp::ops::{get_local_data, get_lp_id, mask_interrupts, unmas
 use crate::cpu::multiprocessor::get_lp_count;
 use crate::cpu::scheduler::threads::reaper::run_reaper;
 use crate::cpu::scheduler::{abort, spawn_thread};
-use crate::device_management::drivers::busses::pci_express::topology::PCIE_TOPOLOGY;
-use crate::device_management::drivers::endpoints::input_ctlr::i8042::I8042;
+use crate::device_manager::drivers::busses::pci_express::topology::PCIE_TOPOLOGY;
+use crate::device_manager::drivers::endpoints::input_ctlr::i8042::I8042;
 use crate::environment::acpi::aml::ospm::osc::pcie::negotiate_pci_osc;
 use crate::log::logln;
 use crate::memory::KERNEL_ASID;
@@ -61,7 +61,7 @@ extern "C" fn initialize_platform() {
 #[cfg(target_arch = "x86_64")]
 #[unsafe(no_mangle)]
 pub extern "C" fn print_ioapic_info() {
-    use crate::device_management::drivers::platform_devices::wired_int_ctlr::ioapic::IOAPIC_LIST;
+    use crate::device_manager::drivers::platform_devices::wired_int_ctlr::ioapic::IOAPIC_LIST;
 
     logln!("LP {}: Printing IOAPIC information...", (get_lp_id()));
     let ioapic_list = IOAPIC_LIST.read();

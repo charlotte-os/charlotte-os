@@ -25,7 +25,7 @@
 
 use alloc::vec::Vec;
 
-use crate::device_management::drivers::busses::pci_express::topology::PcieSegmentGroupInfo;
+use crate::device_manager::drivers::busses::pci_express::topology::PcieSegmentGroupInfo;
 
 // Advanced Configuration and Power Interface (ACPI)
 #[cfg(any(target_arch = "x86_64", feature = "acpi"))]

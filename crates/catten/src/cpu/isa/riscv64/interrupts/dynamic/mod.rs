@@ -9,7 +9,7 @@ use crate::cpu::isa::interface::interrupts::DynIhMapIfce;
 use crate::cpu::isa::interrupts::Error;
 use crate::cpu::isa::lp::{IntSrcDscr, LpId};
 use crate::cpu::multiprocessor::spin::rwlock::RwLock;
-use crate::device_management::interrupt_routing::{InterruptHandler, InterruptTarget};
+use crate::device_manager::interrupt_routing::{InterruptHandler, InterruptTarget};
 
 /// The instance of the dynamic interrupt handler matrix.
 #[unsafe(no_mangle)]

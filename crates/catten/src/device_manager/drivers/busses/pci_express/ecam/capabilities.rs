@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
-use crate::device_management::drivers::busses::pci_express::ecam::headers::PcieCfgOffset;
-use crate::device_management::drivers::busses::pci_express::topology::PcieFunction;
+use crate::device_manager::drivers::busses::pci_express::ecam::headers::PcieCfgOffset;
+use crate::device_manager::drivers::busses::pci_express::topology::PcieFunction;
 
 pub struct CapabilityIter<'a> {
     func_handle: &'a mut PcieFunction,

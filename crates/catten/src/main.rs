@@ -22,7 +22,7 @@
 extern crate alloc;
 
 pub mod cpu;
-pub mod device_management;
+pub mod device_manager;
 pub mod environment;
 pub mod init;
 pub mod klib;

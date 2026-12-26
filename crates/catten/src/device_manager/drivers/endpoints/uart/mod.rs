@@ -4,7 +4,7 @@
 
 use core::fmt::Write;
 
-pub use crate::device_management::drivers;
+pub use crate::device_manager::drivers;
 use crate::klib::io::Read;
 
 pub type BaudRate = u32;

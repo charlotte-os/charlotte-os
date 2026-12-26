@@ -2,7 +2,7 @@
 pub mod ioapic;
 
 use crate::cpu::isa::lp::WiredIntCtlrId;
-use crate::device_management::interrupt_routing;
+use crate::device_manager::interrupt_routing;
 pub enum Error {
     InvalidSource,
     InvalidTarget,

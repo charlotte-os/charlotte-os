@@ -14,17 +14,17 @@ use crate::cpu::isa::lp::ops::{
     config_write32,
 };
 use crate::cpu::multiprocessor::spin::rwlock::{RwLock, RwLockWriteGuard};
-use crate::device_management::drivers::busses::pci_express;
-use crate::device_management::drivers::busses::pci_express::device_class::PciIdentifier;
-use crate::device_management::drivers::busses::pci_express::device_class::vendor_id::VENDOR_ID_UNKNOWN;
-use crate::device_management::drivers::busses::pci_express::ecam::capabilities::CapabilityIter;
-use crate::device_management::drivers::busses::pci_express::ecam::headers::bridge::{
+use crate::device_manager::drivers::busses::pci_express;
+use crate::device_manager::drivers::busses::pci_express::device_class::PciIdentifier;
+use crate::device_manager::drivers::busses::pci_express::device_class::vendor_id::VENDOR_ID_UNKNOWN;
+use crate::device_manager::drivers::busses::pci_express::ecam::capabilities::CapabilityIter;
+use crate::device_manager::drivers::busses::pci_express::ecam::headers::bridge::{
     CAPABILITIES_POINTER,
     PRIMARY_BUS_NUMBER,
     SECONDARY_BUS_NUMBER,
     SUBORDINATE_BUS_NUMBER,
 };
-use crate::device_management::drivers::busses::pci_express::ecam::headers::{
+use crate::device_manager::drivers::busses::pci_express::ecam::headers::{
     CLASS,
     DEVICE_ID,
     HEADER_TYPE,

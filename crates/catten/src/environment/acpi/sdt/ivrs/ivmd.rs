@@ -1,4 +1,4 @@
-use crate::device_management::drivers::busses::pci_express::topology::PcieLocation;
+use crate::device_manager::drivers::busses::pci_express::topology::PcieLocation;
 use crate::environment::acpi::sdt::ivrs::EntryType;
 use crate::memory::PhysicalAddress;
 

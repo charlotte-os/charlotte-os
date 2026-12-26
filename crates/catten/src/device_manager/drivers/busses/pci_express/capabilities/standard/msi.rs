@@ -1,7 +1,7 @@
 //! Message Signalled Interrupts
 
-use crate::device_management::drivers::busses::pci_express::ecam::headers::PcieCfgOffset;
-use crate::device_management::drivers::busses::pci_express::topology::PcieFunction;
+use crate::device_manager::drivers::busses::pci_express::ecam::headers::PcieCfgOffset;
+use crate::device_manager::drivers::busses::pci_express::topology::PcieFunction;
 use crate::memory::PhysicalAddress;
 
 const MSI_CAP_ID: u8 = 0x05;
@@ -40,7 +40,7 @@ impl<'a> MsiCapHandle<'a> {
     pub fn try_new(
         func_handle: &'a mut PcieFunction,
         cap_offset: PcieCfgOffset,
-    ) -> Result<Self, crate::device_management::drivers::busses::pci_express::Error> {
+    ) -> Result<Self, crate::device_manager::drivers::busses::pci_express::Error> {
         let instance = Self {
             func_handle,
             cap_offset,
@@ -48,7 +48,7 @@ impl<'a> MsiCapHandle<'a> {
         if instance.func_handle.cfg_read8(instance.cap_offset) == MSI_CAP_ID {
             Ok(instance)
         } else {
-            Err(crate::device_management::drivers::busses::pci_express::Error::InvalidCapability)
+            Err(crate::device_manager::drivers::busses::pci_express::Error::InvalidCapability)
         }
     }
 

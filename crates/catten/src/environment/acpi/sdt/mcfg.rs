@@ -8,7 +8,7 @@ use core::ptr::read_unaligned;
 use spin::LazyLock;
 
 use crate::cpu::isa::interface::memory::address::Address;
-use crate::device_management::drivers::busses::pci_express::topology::PcieSegmentGroupInfo;
+use crate::device_manager::drivers::busses::pci_express::topology::PcieSegmentGroupInfo;
 use crate::environment::acpi::table_map::{AcpiTableHeader, AcpiTableType, TABLE_MAP};
 use crate::log::logln;
 use crate::memory::PhysicalAddress;

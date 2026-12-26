@@ -1,8 +1,8 @@
 use spin::LazyLock;
 
 use crate::cpu::isa::interface::interrupts::ExtIntCtlrIfce;
-use crate::device_management::drivers::platform_devices::wired_int_ctlr::ioapic::IOAPIC_LIST;
-use crate::device_management::interrupt_routing::WiredSource;
+use crate::device_manager::drivers::platform_devices::wired_int_ctlr::ioapic::IOAPIC_LIST;
+use crate::device_manager::interrupt_routing::WiredSource;
 use crate::environment::acpi::sdt::madt::interface::{IrqGsiMapping, create_irq_gsi_mapping_table};
 
 pub const LEGACY_IRQ_COUNT: usize = 16;

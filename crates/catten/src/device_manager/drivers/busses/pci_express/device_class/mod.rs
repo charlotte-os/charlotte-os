@@ -6,7 +6,7 @@ use core::fmt::Display;
 pub use constants::*;
 use pci_ids::PciClassDescription;
 
-use crate::device_management::hw_interface::HwDeviceIfce;
+use crate::device_manager::hw_interface::HwDeviceIfce;
 
 /// The PCI identifier is the collection of fields that identify a PCI device and are used to
 /// determine what driver should be used to operate the device. It is derived from the PCI
