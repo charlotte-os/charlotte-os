@@ -1,6 +1,6 @@
 //! # Intel 8042 Compatible PS/2 Controller Driver
 
-use core::ffi::c_int;
+use alloc::vec::Vec;
 
 use crate::cpu::isa::io::IoPortAddr;
 use crate::log::logln;
@@ -156,6 +156,5 @@ impl I8042 {
 }
 
 struct Driver {
-    ns_path: String,
     devices: Vec<I8042>,
 }
