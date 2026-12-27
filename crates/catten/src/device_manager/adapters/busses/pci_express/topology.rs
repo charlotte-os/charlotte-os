@@ -14,17 +14,17 @@ use crate::cpu::isa::lp::ops::{
     config_write32,
 };
 use crate::cpu::multiprocessor::spin::rwlock::{RwLock, RwLockWriteGuard};
-use crate::device_manager::drivers::busses::pci_express;
-use crate::device_manager::drivers::busses::pci_express::device_class::PciIdentifier;
-use crate::device_manager::drivers::busses::pci_express::device_class::vendor_id::VENDOR_ID_UNKNOWN;
-use crate::device_manager::drivers::busses::pci_express::ecam::capabilities::CapabilityIter;
-use crate::device_manager::drivers::busses::pci_express::ecam::headers::bridge::{
+use crate::device_manager::adapters::busses::pci_express;
+use crate::device_manager::adapters::busses::pci_express::device_class::PciIdentifier;
+use crate::device_manager::adapters::busses::pci_express::device_class::vendor_id::VENDOR_ID_UNKNOWN;
+use crate::device_manager::adapters::busses::pci_express::ecam::capabilities::CapabilityIter;
+use crate::device_manager::adapters::busses::pci_express::ecam::headers::bridge::{
     CAPABILITIES_POINTER,
     PRIMARY_BUS_NUMBER,
     SECONDARY_BUS_NUMBER,
     SUBORDINATE_BUS_NUMBER,
 };
-use crate::device_manager::drivers::busses::pci_express::ecam::headers::{
+use crate::device_manager::adapters::busses::pci_express::ecam::headers::{
     CLASS,
     DEVICE_ID,
     HEADER_TYPE,
@@ -162,10 +162,10 @@ impl PcieSegmentGroup {
     /* Each PCIe segment group's ECAM occupies 256 MiB of address space */
 
     pub(super) fn map_ecam(base: PhysicalAddress) -> VirtualAddress {
-        logln!("[drivers::busses::pci_express] Mapping PCIe ECAM at physical address {:?}", base);
+        logln!("[adapters::busses::pci_express] Mapping PCIe ECAM at physical address {:?}", base);
         let mut kas = KERNEL_AS.lock();
         logln!(
-            "[drivers::busses::pci_express] Finding free virtual address range for PCIe ECAM \
+            "[adapters::busses::pci_express] Finding free virtual address range for PCIe ECAM \
              mapping of size {:?} bytes",
             (Self::ECAM_SIZE)
         );
@@ -178,8 +178,8 @@ impl PcieSegmentGroup {
             )
             .expect("Failed to find free virtual address range for PCIe ECAM mapping");
         logln!(
-            "[drivers::busses::pci_express] Mapping PCIe ECAM at physical address {:?} to virtual \
-             address {:?}",
+            "[adapters::busses::pci_express] Mapping PCIe ECAM at physical address {:?} to \
+             virtual address {:?}",
             base,
             vbase
         );
@@ -193,7 +193,7 @@ impl PcieSegmentGroup {
             kas.map_large_page(mem_mapping).expect("Failed to map large page for a PCIe ECAM!");
         }
         logln!(
-            "[drivers::busses::pci_express] Successfully mapped PCIe ECAM at physical address \
+            "[adapters::busses::pci_express] Successfully mapped PCIe ECAM at physical address \
              {:?} to virtual address {:?}",
             base,
             vbase

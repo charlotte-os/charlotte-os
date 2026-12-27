@@ -20,7 +20,7 @@ mod platform {
     use crate::cpu::isa::interface::interrupts::{DynIhMapIfce, ExtIntCtlrIfce};
     use crate::cpu::isa::interrupts::dynamic::DYN_IH_MAP;
     use crate::cpu::multiprocessor::spin::mutex::Mutex;
-    use crate::device_manager::drivers::platform_devices::wired_int_ctlr::ioapic::{
+    use crate::device_manager::adapters::platform_devices::wired_int_ctlr::ioapic::{
         IOAPIC_LIST,
         IoapicId,
     };

@@ -1,5 +1,5 @@
 //! # The Device Manager
-pub mod drivers;
+pub mod adapters;
 pub mod hw_interface;
 pub mod interrupt_routing;
 
@@ -8,8 +8,8 @@ use alloc::ffi::CString;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
-use drivers::busses::*;
-use drivers::endpoints::*;
+use adapters::busses::*;
+use adapters::endpoints::*;
 
 /// Contains the kernel abstracted Device Class Control Plane (DCCP) interfaces most of which are
 /// trait objects. These DCCPs are the means by which both kernel subsystems outside the DM and
@@ -23,6 +23,7 @@ use drivers::endpoints::*;
 pub struct DeviceControlPlaneTable {
     pub pcie_root_complex: Vec<pci_express::topology::PcieSegmentGroup>,
     pub uart: Vec<Arc<dyn uart::Uart>>,
+    pub ps2: Vec<Arc<dyn ps2::Ps2CtlrCp>>,
 }
 
 pub enum DeviceLocation {

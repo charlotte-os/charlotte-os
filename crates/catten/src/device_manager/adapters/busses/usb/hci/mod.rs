@@ -2,8 +2,8 @@
 
 use alloc::sync::Arc;
 
-use crate::device_manager::drivers::busses::BusControlPlane;
-use crate::device_manager::drivers::endpoints::EndpointControlPlane;
+use crate::device_manager::adapters::busses::BusControlPlane;
+use crate::device_manager::adapters::endpoints::EndpointControlPlane;
 
 pub mod xhci;
 

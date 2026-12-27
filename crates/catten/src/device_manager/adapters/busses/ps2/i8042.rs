@@ -3,6 +3,9 @@
 use alloc::vec::Vec;
 
 use crate::cpu::isa::io::IoPortAddr;
+use crate::device_manager::adapters::DeviceClassControlPlane;
+use crate::device_manager::adapters::busses::BusControlPlane;
+use crate::device_manager::adapters::busses::ps2::Ps2CtlrCp;
 use crate::log::logln;
 
 #[repr(u8)]
@@ -14,6 +17,8 @@ enum Command {
     ControllerSelfTest = 0xaa,
     EnablePort1 = 0xae,
     EnablePort2 = 0xa8,
+    WriteNextByteToC1InputBuffer = 0xd1,
+    WriteNextByteToC2InputBuffer = 0xd4,
 }
 
 struct Status(u8);
@@ -57,6 +62,7 @@ const CB_PORT1_TRANSLATION_ENABLED: u8 = 1 << 6;
 
 type ConfigByte = u8;
 
+#[derive(Debug)]
 /// Intel 8042 Compatible PS/2 Controller Control Plane
 pub struct I8042 {
     data_port: IoPortAddr,
@@ -69,7 +75,6 @@ impl I8042 {
             data_port,
             cmd_status_port,
         }
-        .initialize()
     }
 
     fn send_command(&self, command: Command) {
@@ -105,8 +110,26 @@ impl I8042 {
         self.send_command(Command::ReadControllerConfig);
         self.read_data()
     }
+}
 
-    pub fn initialize(self) -> Self {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct I8042Status {
+    pub output_buffer_full: bool,
+    pub input_buffer_empty: bool,
+    pub channel1_device_present: bool,
+    pub channel1_device_enabled: bool,
+    pub channel2_device_present: bool,
+    pub channel2_device_enabled: bool,
+}
+
+impl DeviceClassControlPlane for I8042 {
+    type Status = I8042Status;
+
+    fn get_status(&self) -> Self::Status {
+        todo!()
+    }
+
+    fn initialize(&mut self) -> Result<(), crate::device_manager::adapters::Error> {
         // Disable both PS/2 ports to prevent any input during initialization
         self.send_command(Command::DisablePort1);
         self.send_command(Command::DisablePort2);
@@ -151,10 +174,58 @@ impl I8042 {
                 self.cmd_status_port
             );
         }
-        self
+        Ok(())
+    }
+
+    fn deinitialize(&mut self) -> Result<(), crate::device_manager::adapters::Error> {
+        // Disable both PS/2 ports
+        self.send_command(Command::DisablePort1);
+        self.send_command(Command::DisablePort2);
+        // Disable everything else
+        while self.read_status().0 & 1 != 0 {
+            self.read_data();
+        }
+        let mut config_byte = self.read_controller_config_byte();
+        config_byte &= !CB_PORT1_INTERRUPT_ENABLED;
+        config_byte &= !CB_PORT2_INTERRUPT_ENABLED;
+        config_byte |= CB_PORT1_CLOCK_DISABLED;
+        config_byte |= CB_PORT2_CLOCK_DISABLED;
+        config_byte &= !CB_PORT1_TRANSLATION_ENABLED;
+        self.await_input_buffer_empty();
+        self.send_command(Command::WriteControllerConfig);
+        self.write_data(config_byte);
+
+        Ok(())
+    }
+
+    fn transition_power_state(
+        &mut self,
+        state: crate::power_management::PowerState,
+    ) -> Result<(), crate::device_manager::adapters::Error> {
+        todo!()
     }
 }
 
-struct Driver {
-    devices: Vec<I8042>,
+impl BusControlPlane for I8042 {}
+
+impl Ps2CtlrCp for I8042 {
+    fn readb_c1(&self) -> u8 {
+        self.await_output_buffer_full();
+        self.read_data()
+    }
+
+    fn writeb_c1(&self, value: u8) {
+        self.send_command(Command::WriteNextByteToC1InputBuffer);
+        self.write_data(value);
+    }
+
+    fn readb_c2(&self) -> u8 {
+        self.await_output_buffer_full();
+        self.read_data()
+    }
+
+    fn writeb_c2(&self, value: u8) {
+        self.send_command(Command::WriteNextByteToC2InputBuffer);
+        self.write_data(value);
+    }
 }

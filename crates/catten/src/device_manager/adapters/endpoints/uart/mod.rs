@@ -4,13 +4,13 @@
 
 use core::fmt::Write;
 
-pub use crate::device_manager::drivers;
+pub use crate::device_manager::adapters;
 use crate::klib::io::Read;
 
 pub type BaudRate = u32;
 
 pub enum Error {
-    GenericDriverError(drivers::Error),
+    GenericDriverError(adapters::Error),
     BaudNotConfigurable,
 }
 

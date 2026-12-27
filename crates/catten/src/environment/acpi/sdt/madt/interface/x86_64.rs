@@ -6,7 +6,7 @@ use hashbrown::HashMap;
 use crate::cpu::isa::interface::memory::address::Address;
 use crate::cpu::multiprocessor::spin::mutex::Mutex;
 #[cfg(target_arch = "x86_64")]
-use crate::device_manager::drivers::platform_devices::wired_int_ctlr::ioapic::{Ioapic, IoapicId};
+use crate::device_manager::adapters::platform_devices::wired_int_ctlr::ioapic::{Ioapic, IoapicId};
 use crate::device_manager::interrupt_routing::legacy_irqs::LEGACY_IRQ_COUNT;
 use crate::environment::acpi::sdt::GlobalSystemInterrupt;
 use crate::environment::acpi::sdt::madt::entries::interrupt_source_override::InterruptSourceOverrideEntry;

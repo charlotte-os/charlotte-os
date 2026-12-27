@@ -1,6 +1,5 @@
 //! # Device Drivers
 
-use alloc::boxed::Box;
 use core::fmt::Debug;
 
 use crate::power_management::PowerState;
@@ -20,6 +19,8 @@ pub enum Error {
 pub trait DeviceClassControlPlane: Debug {
     type Status: Debug;
 
-    fn get_status(&self) -> Box<Self::Status>;
+    fn get_status(&self) -> Self::Status;
     fn transition_power_state(&mut self, state: PowerState) -> Result<(), Error>;
+    fn initialize(&mut self) -> Result<(), Error>;
+    fn deinitialize(&mut self) -> Result<(), Error>;
 }
