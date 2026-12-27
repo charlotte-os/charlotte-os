@@ -32,30 +32,3 @@ pub trait LocalIntCtlrIfce {
     /// Signal End of Interrupt
     fn signal_eoi();
 }
-
-pub trait ExtIntCtlrIfce {
-    type EicPinNum;
-    type Error;
-
-    /// Initialize the external interrupt controller
-    fn init(&mut self);
-    /// Wire-up an external interrupt to a logical processor and vector
-    fn setup_ext_int(
-        &mut self,
-        lp: LpId,
-        vector: IntSrcDscr,
-        pin_num: Self::EicPinNum,
-        active_low: bool,
-        level_triggered: bool,
-        mask_state: bool,
-    ) -> Result<(), Self::Error>;
-    /// Set the mask state of an external interrupt pin
-    fn set_ext_int_mask_state(
-        &mut self,
-        pin_num: Self::EicPinNum,
-        mask_state: bool,
-    ) -> Result<(), Self::Error>;
-    /// Get the input corresponding to a given Global System Interrupt (GSI) if it maps to an
-    /// input to this external interrupt controller.
-    fn try_get_gsi_input(&self, gsi: u32) -> Option<Self::EicPinNum>;
-}

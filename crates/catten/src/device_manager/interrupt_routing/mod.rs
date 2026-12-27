@@ -11,16 +11,12 @@
 #[cfg(target_arch = "x86_64")]
 pub mod legacy_irqs;
 
-use hashbrown::HashMap;
-
-use crate::cpu::isa::interface::interrupts::DynIhMapIfce;
-use crate::cpu::isa::interrupts::dynamic::DYN_IH_MAP;
 use crate::cpu::isa::lp::{IntSrcDscr, LpId, WiredIntCtlrId, WiredIntCtlrSrcNum};
 use crate::cpu::isa::{self};
 use crate::device_manager::adapters::busses::pci_express::topology::PcieLocation;
 use crate::device_manager::adapters::busses::pci_express::{self};
 
-/// The vector/source discriminator is supplied by the architecture dispatcher.
+/// The vector/source discriminator is supplied by the ISA specific dispatcher.
 pub type InterruptHandler = extern "C" fn(IntSrcDscr);
 
 pub enum Error {
@@ -41,7 +37,7 @@ impl From<isa::interrupts::Error> for Error {
 pub struct WiredSource {
     pub wired_ic_id: WiredIntCtlrId,
     pub source_num: WiredIntCtlrSrcNum,
-    pub polarity: bool,
+    pub active_polarity: bool,
     pub latched: bool,
 }
 

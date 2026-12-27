@@ -6,6 +6,13 @@ use crate::klib::bitwise::splice_into;
 /// IOxAPIC Interrupt Redirection Table Entry (IRTE)
 pub struct Irte(u64);
 
+impl Default for Irte {
+    fn default() -> Self {
+        // Unassigned pins must stay masked, including after clear_entry.
+        Self::new(0, 0, false, false, true)
+    }
+}
+
 pub enum DeliveryMode {
     Fixed = 0b000,
     LowestPriority = 0b001,

@@ -6,7 +6,7 @@ use hashbrown::HashMap;
 use crate::cpu::isa::interface::memory::address::Address;
 use crate::cpu::multiprocessor::spin::mutex::Mutex;
 #[cfg(target_arch = "x86_64")]
-use crate::device_manager::adapters::platform_devices::wired_int_ctlr::ioapic::{Ioapic, IoapicId};
+use crate::device_manager::adapters::platform_devices::wired_int_ctlr::ioapic::{IoapicControlPlane, IoapicId};
 use crate::device_manager::interrupt_routing::legacy_irqs::LEGACY_IRQ_COUNT;
 use crate::environment::acpi::sdt::GlobalSystemInterrupt;
 use crate::environment::acpi::sdt::madt::entries::interrupt_source_override::InterruptSourceOverrideEntry;
@@ -97,7 +97,7 @@ pub fn resolve_acpi_interrupt(irq: u32) -> Option<(u32, bool, bool)> {
     Some(route)
 }
 
-pub unsafe fn enumerate_ioapics() -> HashMap<IoapicId, Mutex<Ioapic>> {
+pub unsafe fn enumerate_ioapics() -> HashMap<IoapicId, Mutex<IoapicControlPlane>> {
     logln!("[ACPI] Enumerating IOAPICs via the ACPI MADT.");
 
     let ioapic_madt_entries = unsafe {
@@ -150,7 +150,7 @@ pub unsafe fn enumerate_ioapics() -> HashMap<IoapicId, Mutex<Ioapic>> {
             vaddr + (unsafe { e.read_unaligned() }.ioapic_address as usize & 0xfff)
         };
         let ioapic_desc =
-            unsafe { Ioapic::new(vaddr, e.read_unaligned().global_system_interrupt_base) };
+            unsafe { IoapicControlPlane::new(vaddr, e.read_unaligned().global_system_interrupt_base) };
         logln!(
             "[ACPI] Enumerated IOAPIC with ID = {:?}: {:?}",
             (unsafe { e.read_unaligned() }.ioapic_id),

@@ -4,8 +4,7 @@ use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 
 use uacpi_wrapper::*;
 
-use crate::cpu::isa::lp::ops::{get_int_state, get_lp_id};
-use crate::cpu::multiprocessor::interrupt_tracking::get_interrupt_depth;
+use crate::cpu::isa::lp::ops::{get_int_state, get_local_data, get_lp_id};
 use crate::log::logln;
 
 static COMPLETED: AtomicUsize = AtomicUsize::new(0);
@@ -32,7 +31,7 @@ extern "C" fn remote_waiter() {
 
 unsafe extern "C" fn signal_later(event: uacpi_handle) {
     assert_eq!(get_lp_id(), 0);
-    assert_eq!(get_interrupt_depth(), 0);
+    assert_eq!(get_local_data().interrupt_depth.load(Ordering::Acquire), 0);
     unsafe {
         uacpi_kernel_sleep(2);
         COMPLETED.fetch_add(1, Ordering::Release);
@@ -55,13 +54,13 @@ unsafe extern "C" fn reschedule_self(item: uacpi_handle) {
 unsafe extern "C" fn report_sci(_: uacpi_handle) {
     SCI_WORK_PENDING.store(false, Ordering::Release);
     assert_eq!(get_lp_id(), 0);
-    assert_eq!(get_interrupt_depth(), 0);
+    assert_eq!(get_local_data().interrupt_depth.load(Ordering::Acquire), 0);
     assert!(SCI_COUNT.load(Ordering::Acquire) > 0);
     logln!("[ACPI self-test] Power-button SCI and deferred work passed");
 }
 
 unsafe extern "C" fn power_button(_: uacpi_handle) -> uacpi_interrupt_ret {
-    assert!(get_interrupt_depth() > 0);
+    assert!(get_local_data().interrupt_depth.load(Ordering::Acquire) > 0);
     SCI_COUNT.fetch_add(1, Ordering::Release);
     // A work item must not be scheduled again until its handler has started.
     if SCI_WORK_PENDING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok() {

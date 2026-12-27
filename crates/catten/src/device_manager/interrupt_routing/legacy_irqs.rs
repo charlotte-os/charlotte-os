@@ -1,6 +1,6 @@
 use spin::LazyLock;
 
-use crate::cpu::isa::interface::interrupts::ExtIntCtlrIfce;
+use crate::device_manager::adapters::platform_devices::wired_int_ctlr::WiredIntCtlrCp;
 use crate::device_manager::adapters::platform_devices::wired_int_ctlr::ioapic::IOAPIC_LIST;
 use crate::device_manager::interrupt_routing::WiredSource;
 use crate::environment::acpi::sdt::madt::interface::{IrqGsiMapping, create_irq_gsi_mapping_table};
@@ -23,12 +23,13 @@ fn legacy_irq_to_wired_source(legacy_irq: u8) -> Option<WiredSource> {
         polarity = false;
         latched = false;
     };
-    for (ioapic_id, ioapic) in IOAPIC_LIST.read().iter() {
-        if let Some(source_num) = ioapic.lock().try_get_gsi_input(gsi_num) {
+    for ioapic in IOAPIC_LIST.read().values() {
+        let ioapic = ioapic.lock();
+        if let Some(source_num) = ioapic.try_get_gsi_input(gsi_num) {
             return Some(WiredSource {
-                wired_ic_id: *ioapic_id,
-                source_num,
-                polarity,
+                wired_ic_id: ioapic.id(),
+                source_num: source_num.try_into().ok()?,
+                active_polarity: polarity,
                 latched,
             });
         }

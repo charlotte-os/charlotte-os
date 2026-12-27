@@ -3,6 +3,7 @@
 use alloc::vec::Vec;
 
 use crate::cpu::isa::io::IoPortAddr;
+use crate::cpu::isa::lp::IntSrcDscr;
 use crate::device_manager::adapters::DeviceClassControlPlane;
 use crate::device_manager::adapters::busses::BusControlPlane;
 use crate::device_manager::adapters::busses::ps2::Ps2CtlrCp;
@@ -21,9 +22,9 @@ enum Command {
     WriteNextByteToC2InputBuffer = 0xd4,
 }
 
-struct Status(u8);
+struct StatusByte(u8);
 
-impl Status {
+impl StatusByte {
     fn output_buffer_full(&self) -> bool {
         self.0 & 1 != 0
     }
@@ -59,6 +60,8 @@ const CB_SYSTEM_FLAG: u8 = 1 << 2;
 const CB_PORT1_CLOCK_DISABLED: u8 = 1 << 4;
 const CB_PORT2_CLOCK_DISABLED: u8 = 1 << 5;
 const CB_PORT1_TRANSLATION_ENABLED: u8 = 1 << 6;
+const CB_STANDARD: u8 = (1 << 6) - 1;
+const CB_C1_ONLY: u8 = CB_STANDARD & !(CB_PORT2_INTERRUPT_ENABLED | CB_PORT2_CLOCK_DISABLED);
 
 type ConfigByte = u8;
 
@@ -83,12 +86,13 @@ impl I8042 {
         }
     }
 
-    fn read_status(&self) -> Status {
+    fn read_status(&self) -> StatusByte {
         let status = unsafe { self.cmd_status_port.in8() };
-        Status(status)
+        StatusByte(status)
     }
 
     fn await_output_buffer_full(&self) {
+        logln!("[i8042] Waiting for data in the output buffer");
         while !self.read_status().output_buffer_full() {}
     }
 
@@ -98,6 +102,7 @@ impl I8042 {
     }
 
     fn await_input_buffer_empty(&self) {
+        logln!("[i8042] Waiting for input buffer to become available");
         while self.read_status().input_buffer_full() {}
     }
 
@@ -166,6 +171,7 @@ impl DeviceClassControlPlane for I8042 {
                 self.cmd_status_port,
                 test_result
             );
+            Err(crate::device_manager::adapters::Error::InitializationFailed)
         } else {
             logln!(
                 "[i8042] Controller self-test for controller located at ports 0x{:x}:0x{:x} \
@@ -173,8 +179,13 @@ impl DeviceClassControlPlane for I8042 {
                 self.data_port,
                 self.cmd_status_port
             );
+            // Set up interrupts
+            self.await_input_buffer_empty();
+            self.send_command(Command::WriteControllerConfig);
+            self.write_data(CB_C1_ONLY);
+            self.send_command(Command::EnablePort1);
+            Ok(())
         }
-        Ok(())
     }
 
     fn deinitialize(&mut self) -> Result<(), crate::device_manager::adapters::Error> {
@@ -228,4 +239,9 @@ impl Ps2CtlrCp for I8042 {
         self.send_command(Command::WriteNextByteToC2InputBuffer);
         self.write_data(value);
     }
+}
+
+pub extern "C" fn i8042_ih(vector: IntSrcDscr) {
+    // figure out which i8042 controller sent the interrupt
+    todo!("Handle i8042 interrupts.")
 }
