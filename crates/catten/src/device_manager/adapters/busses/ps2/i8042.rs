@@ -1,17 +1,17 @@
 //! # Intel 8042 Compatible PS/2 Controller Driver
-
-use alloc::vec::Vec;
+use concurrent_queue::ConcurrentQueue;
 
 use crate::cpu::isa::interface::interrupts::DynIhMapIfce;
 use crate::cpu::isa::interrupts::dynamic::DYN_IH_MAP;
 use crate::cpu::isa::io::IoPortAddr;
 use crate::cpu::isa::lp::IntSrcDscr;
+use crate::device_manager::DEVICE_CONTROL_PLANE_TABLE;
 use crate::device_manager::adapters::DeviceClassControlPlane;
 use crate::device_manager::adapters::Error::{InvalidInterruptSource, NoInterruptTargetAvailable};
 use crate::device_manager::adapters::busses::BusControlPlane;
-use crate::device_manager::adapters::busses::ps2::Ps2CtlrCp;
 use crate::device_manager::interrupt_routing::InterruptSource;
 use crate::log::logln;
+use crate::power_management::PowerState;
 
 #[repr(u8)]
 enum Command {
@@ -64,8 +64,8 @@ const CB_SYSTEM_FLAG: u8 = 1 << 2;
 const CB_PORT1_CLOCK_DISABLED: u8 = 1 << 4;
 const CB_PORT2_CLOCK_DISABLED: u8 = 1 << 5;
 const CB_PORT1_TRANSLATION_ENABLED: u8 = 1 << 6;
-const CB_STANDARD: u8 = (1 << 6) - 1;
-const CB_C1_ONLY: u8 = CB_STANDARD & !(CB_PORT2_INTERRUPT_ENABLED | CB_PORT2_CLOCK_DISABLED);
+const CB_STANDARD: u8 = ((1 << 6) - 1) & !(CB_PORT1_CLOCK_DISABLED | CB_PORT2_CLOCK_DISABLED);
+const CB_C1_ONLY: u8 = CB_STANDARD | CB_PORT2_CLOCK_DISABLED & !CB_PORT2_INTERRUPT_ENABLED;
 
 type ConfigByte = u8;
 
@@ -74,6 +74,7 @@ type ConfigByte = u8;
 pub struct I8042 {
     data_port: IoPortAddr,
     cmd_status_port: IoPortAddr,
+    c1_read_buf: ConcurrentQueue<u8>,
 }
 
 impl I8042 {
@@ -81,6 +82,7 @@ impl I8042 {
         Self {
             data_port,
             cmd_status_port,
+            c1_read_buf: ConcurrentQueue::unbounded(),
         }
     }
 
@@ -118,6 +120,26 @@ impl I8042 {
     fn read_controller_config_byte(&self) -> ConfigByte {
         self.send_command(Command::ReadControllerConfig);
         self.read_data()
+    }
+
+    fn write_controller_config_byte(&self, config_byte: ConfigByte) {
+        self.await_input_buffer_empty();
+        self.send_command(Command::WriteControllerConfig);
+        self.write_data(config_byte);
+    }
+
+    fn handle_int_c1(&self) {
+        logln!("[i8042] Handling interrupt for channel 1");
+        self.c1_read_buf.push(self.read_data()).expect("[i8042] Unable to push data to read queue.")
+    }
+
+    pub fn readb_c1(&self) -> Option<u8> {
+        self.c1_read_buf.pop().ok()
+    }
+
+    pub fn writeb_c1(&self, value: u8) {
+        self.send_command(Command::WriteNextByteToC1InputBuffer);
+        self.write_data(value);
     }
 }
 
@@ -194,9 +216,7 @@ impl DeviceClassControlPlane for I8042 {
             int_src
                 .register_target(int_tgt)
                 .expect("Failed to register target with interrupt source.");
-            self.await_input_buffer_empty();
-            self.send_command(Command::WriteControllerConfig);
-            self.write_data(CB_C1_ONLY);
+            self.write_controller_config_byte(CB_C1_ONLY);
             self.send_command(Command::EnablePort1);
             Ok(())
         }
@@ -225,34 +245,27 @@ impl DeviceClassControlPlane for I8042 {
 
     fn transition_power_state(
         &mut self,
-        state: crate::power_management::PowerState,
+        state: PowerState,
     ) -> Result<(), crate::device_manager::adapters::Error> {
-        todo!()
+        match state {
+            PowerState::Active => {
+                // Handle transition to active state
+                self.initialize()?;
+            }
+            _ => {
+                // Handle transition to suspended state
+                self.deinitialize()?;
+            }
+        }
+        Ok(())
     }
 }
 
 impl BusControlPlane for I8042 {}
 
-impl Ps2CtlrCp for I8042 {
-    fn readb_c1(&self) -> u8 {
-        self.await_output_buffer_full();
-        self.read_data()
-    }
-
-    fn writeb_c1(&self, value: u8) {
-        self.send_command(Command::WriteNextByteToC1InputBuffer);
-        self.write_data(value);
-    }
-
-    fn readb_c2(&self) -> u8 {
-        self.await_output_buffer_full();
-        self.read_data()
-    }
-
-    fn writeb_c2(&self, value: u8) {
-        self.send_command(Command::WriteNextByteToC2InputBuffer);
-        self.write_data(value);
+pub extern "C" fn i8042_ih(_vector: IntSrcDscr) {
+    let tgt = DEVICE_CONTROL_PLANE_TABLE.ps2_hci.clone();
+    if let Some(i8042) = tgt.lock().as_ref() {
+        i8042.handle_int_c1();
     }
 }
-
-pub extern "C" fn i8042_ih(vector: IntSrcDscr) {}

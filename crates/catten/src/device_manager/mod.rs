@@ -8,11 +8,11 @@ use alloc::ffi::CString;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 
+use ::spin::LazyLock;
 use adapters::busses::*;
-use adapters::endpoints::*;
 
+use crate::cpu::multiprocessor::spin;
 use crate::device_manager::adapters::busses::ps2::i8042::I8042;
-use crate::device_manager::adapters::platform_devices::wired_int_ctlr::WiredIntCtlrCp;
 use crate::device_manager::adapters::platform_devices::wired_int_ctlr::ioapic::IoapicControlPlane;
 
 /// Contains the kernel abstracted Device Class Control Plane (DCCP) interfaces most of which are
@@ -25,19 +25,34 @@ use crate::device_manager::adapters::platform_devices::wired_int_ctlr::ioapic::I
 /// bound on all device class specific DCCP traits and the few concrete (single implementation)
 /// DCCPs.
 
+pub static DEVICE_CONTROL_PLANE_TABLE: LazyLock<DeviceControlPlaneTable> =
+    LazyLock::new(DeviceControlPlaneTable::new);
+
 pub type WiredIntCtlrCpImpl = cfg_select! {
     target_arch = "x86_64" => IoapicControlPlane,
 };
 pub struct DeviceControlPlaneTable {
-    pub wired_int_ctlrs: Vec<WiredIntCtlrCpImpl>,
-    pub pcie_root_complex: Vec<pci_express::topology::PcieSegmentGroup>,
+    pub wired_int_ctlrs: Vec<Arc<spin::mutex::Mutex<WiredIntCtlrCpImpl>>>,
+    pub pcie_root_complex: Vec<Arc<spin::mutex::Mutex<pci_express::topology::PcieSegmentGroup>>>,
     // pub uart: Vec<Ns16x50>,
     #[cfg(target_arch = "x86_64")]
     /* The PS/2 Host Controller Interface (HCI). The only one still in common use is the i8042 interface
     emulated by laptop embedded controllers and sometimes by desktop firmware on x86_64 systems.
     This kernel supports at most one instance of such an interface exclusively to support built in laptop keyboards with no other access mechanism. */
-    pub ps2_hci: Option<I8042>,
+    pub ps2_hci: Arc<spin::mutex::Mutex<Option<I8042>>>,
 }
+
+impl DeviceControlPlaneTable {
+    pub fn new() -> Self {
+        Self {
+            wired_int_ctlrs: Vec::new(),
+            pcie_root_complex: Vec::new(),
+            ps2_hci: Arc::new(spin::mutex::Mutex::new(None)),
+        }
+    }
+}
+
+unsafe impl Sync for DeviceControlPlaneTable {}
 
 pub enum DeviceLocation {
     #[cfg(feature = "acpi")]

@@ -5,10 +5,3 @@ pub mod i8042;
 pub enum PS2CtlrError {
     SelfTestFailed(u8),
 }
-
-pub trait Ps2CtlrCp: BusControlPlane {
-    fn readb_c1(&self) -> u8;
-    fn writeb_c1(&self, value: u8);
-    fn readb_c2(&self) -> u8;
-    fn writeb_c2(&self, value: u8);
-}
