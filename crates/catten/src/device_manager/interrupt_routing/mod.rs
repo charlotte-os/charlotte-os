@@ -19,6 +19,7 @@ use crate::device_manager::adapters::busses::pci_express::{self};
 /// The vector/source discriminator is supplied by the ISA specific dispatcher.
 pub type InterruptHandler = extern "C" fn(IntSrcDscr);
 
+#[derive(Debug)]
 pub enum Error {
     InterruptVectorsExhausted,
     InterruptRedirectionEntriesExhausted,
@@ -62,7 +63,11 @@ pub enum InterruptSource {
 }
 
 impl InterruptSource {
-    fn register_target(&self, target: InterruptTarget) -> Result<(), Error> {
+    pub fn from_legacy_irq(legacy_irq: u8) -> Option<Self> {
+        Some(InterruptSource::Wired(legacy_irqs::legacy_irq_to_wired_source(legacy_irq)?))
+    }
+
+    pub fn register_target(&self, target: InterruptTarget) -> Result<(), Error> {
         todo!()
     }
 }

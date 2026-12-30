@@ -33,7 +33,10 @@ pub struct DeviceControlPlaneTable {
     pub pcie_root_complex: Vec<pci_express::topology::PcieSegmentGroup>,
     // pub uart: Vec<Ns16x50>,
     #[cfg(target_arch = "x86_64")]
-    pub ps2_hci: Vec<I8042>,
+    /* The PS/2 Host Controller Interface (HCI). The only one still in common use is the i8042 interface
+    emulated by laptop embedded controllers and sometimes by desktop firmware on x86_64 systems.
+    This kernel supports at most one instance of such an interface exclusively to support built in laptop keyboards with no other access mechanism. */
+    pub ps2_hci: Option<I8042>,
 }
 
 pub enum DeviceLocation {

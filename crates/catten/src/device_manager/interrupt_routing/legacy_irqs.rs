@@ -10,7 +10,7 @@ pub const LEGACY_IRQ_COUNT: usize = 16;
 static LEGACY_IRQ_TO_GSI_MAPPING: LazyLock<[IrqGsiMapping; LEGACY_IRQ_COUNT]> =
     LazyLock::new(create_irq_gsi_mapping_table);
 
-fn legacy_irq_to_wired_source(legacy_irq: u8) -> Option<WiredSource> {
+pub(super) fn legacy_irq_to_wired_source(legacy_irq: u8) -> Option<WiredSource> {
     let gsi_num: u32;
     let polarity: bool;
     let latched: bool;

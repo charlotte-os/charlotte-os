@@ -29,6 +29,8 @@ pub enum Error {
     DeinitializationFailed,
     DeviceAlreadyBoundToDriver,
     TargetLpIdOutOfRange,
+    NoInterruptTargetAvailable,
+    InvalidInterruptSource,
 }
 
 /// The top level trait that all device class specific control planes must implement.

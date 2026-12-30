@@ -2,11 +2,15 @@
 
 use alloc::vec::Vec;
 
+use crate::cpu::isa::interface::interrupts::DynIhMapIfce;
+use crate::cpu::isa::interrupts::dynamic::DYN_IH_MAP;
 use crate::cpu::isa::io::IoPortAddr;
 use crate::cpu::isa::lp::IntSrcDscr;
 use crate::device_manager::adapters::DeviceClassControlPlane;
+use crate::device_manager::adapters::Error::{InvalidInterruptSource, NoInterruptTargetAvailable};
 use crate::device_manager::adapters::busses::BusControlPlane;
 use crate::device_manager::adapters::busses::ps2::Ps2CtlrCp;
+use crate::device_manager::interrupt_routing::InterruptSource;
 use crate::log::logln;
 
 #[repr(u8)]
@@ -179,7 +183,17 @@ impl DeviceClassControlPlane for I8042 {
                 self.data_port,
                 self.cmd_status_port
             );
-            // Set up interrupts
+            // Assume IRQ1 for port 1
+            let int_tgt =
+                DYN_IH_MAP.write().find_available_target().ok_or(NoInterruptTargetAvailable)?;
+            DYN_IH_MAP
+                .write()
+                .set_dyn_ih(int_tgt.lp_id, int_tgt.discriminator, i8042_ih)
+                .expect("Failed to set dynamic interrupt handler");
+            let int_src = InterruptSource::from_legacy_irq(1).ok_or(InvalidInterruptSource)?;
+            int_src
+                .register_target(int_tgt)
+                .expect("Failed to register target with interrupt source.");
             self.await_input_buffer_empty();
             self.send_command(Command::WriteControllerConfig);
             self.write_data(CB_C1_ONLY);
@@ -241,7 +255,4 @@ impl Ps2CtlrCp for I8042 {
     }
 }
 
-pub extern "C" fn i8042_ih(vector: IntSrcDscr) {
-    // figure out which i8042 controller sent the interrupt
-    todo!("Handle i8042 interrupts.")
-}
+pub extern "C" fn i8042_ih(vector: IntSrcDscr) {}
