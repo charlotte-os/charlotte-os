@@ -1,3 +1,4 @@
+pub mod acpi_ns;
 pub mod i2c;
 pub mod pci_express;
 pub mod ps2;

@@ -1,5 +1,5 @@
 pub mod ethernet;
-pub mod input_ctlr;
+pub mod input;
 pub mod persistent_storage;
 pub mod uart;
 

@@ -37,7 +37,6 @@ pub enum Error {
 pub trait DeviceClassControlPlane: Debug {
     type Status: Debug;
 
-    fn get_status(&self) -> Self::Status;
     fn transition_power_state(&mut self, state: PowerState) -> Result<(), Error>;
     fn initialize(&mut self) -> Result<(), Error>;
     fn deinitialize(&mut self) -> Result<(), Error>;

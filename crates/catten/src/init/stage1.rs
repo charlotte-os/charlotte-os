@@ -3,7 +3,7 @@ use crate::cpu::multiprocessor::get_lp_count;
 use crate::cpu::scheduler::threads::reaper::run_reaper;
 use crate::cpu::scheduler::{abort, spawn_thread};
 use crate::device_manager::adapters::busses::pci_express::topology::PCIE_TOPOLOGY;
-use crate::device_manager::adapters::endpoints::input_ctlr::i8042::I8042;
+use crate::device_manager::adapters::endpoints::input::i8042::I8042;
 use crate::environment::acpi::aml::ospm::osc::pcie::negotiate_pci_osc;
 use crate::log::logln;
 use crate::memory::KERNEL_ASID;
@@ -85,7 +85,7 @@ extern "C" fn ps2_kb_status_print(
         use uacpi_wrapper::uacpi_get_current_resources;
         uacpi_get_current_resources(node, &mut kb_res)
     };
-    if core::hint::unlikely(ret != UACPI_STATUS_OK) {
+    if ret != UACPI_STATUS_OK {
         use core::ffi::CStr;
 
         logln!(

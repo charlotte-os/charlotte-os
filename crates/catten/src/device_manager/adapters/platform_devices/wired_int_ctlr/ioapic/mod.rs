@@ -153,10 +153,6 @@ impl DeviceClassControlPlane for IoapicControlPlane {
         Ok(())
     }
 
-    fn get_status(&self) -> Self::Status {
-        todo!()
-    }
-
     fn transition_power_state(
         &mut self,
         _: crate::power_management::PowerState,
